@@ -9,7 +9,8 @@ window.SITE_CONFIG = {
     initials: "RH",
     domain: "raynhost.com",
     tagline: "Fast, Worry-Free WordPress Hosting for Local Businesses",
-    supportEmail: "hello@raynhost.com",
+    supportEmail: "support@raynhost.com",
+    billingEmail: "billing@raynhost.com",
     regionNote: "raynhost.com • Managed Cloud & WordPress Hosting",
     onboardingWindow: "24–48 hours",
     copyrightYear: new Date().getFullYear()
