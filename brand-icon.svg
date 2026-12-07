@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" role="img" aria-label="RaynHost Official Badge Icon">
+  <defs>
+    <linearGradient id="rhGrad" x1="12" y1="12" x2="52" y2="50" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#d946ef" />
+      <stop offset="50%" stop-color="#6366f1" />
+      <stop offset="100%" stop-color="#06b6d4" />
+    </linearGradient>
+    <linearGradient id="rhTile" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#05030a" />
+      <stop offset="100%" stop-color="#0a0d1c" />
+    </linearGradient>
+  </defs>
+
+  <!-- Official Dark Obsidian Badge Tile -->
+  <rect x="2" y="2" width="60" height="60" rx="15" fill="url(#rhTile)" stroke="url(#rhGrad)" stroke-width="2.25" />
+
+  <!-- Left Orbital Crescent -->
+  <path d="M 16.5 32.5 C 8.5 36.5, 7.5 42.5, 15.5 41.5 L 17 38.5 C 12 39, 12 35.5, 16.5 32.5 Z" fill="url(#rhGrad)" />
+
+  <!-- Futuristic RaynHost "R" -->
+  <path
+    d="M 18 12 L 38 12 C 45 12, 48 16.5, 47 22.5 C 46.2 27, 42 30, 36 30.8 L 46 49 L 37.5 49 L 30.5 32.5 L 24.5 32.5 L 20.5 49 L 12.5 49 L 20 24.5 L 34.5 24.5 C 38 24.5, 39.5 23, 39.5 20.8 C 39.5 18.6, 38 17.5, 34.5 17.5 L 22 17.5 Z"
+    fill="url(#rhGrad)"
+  />
+
+  <!-- Front Sweeping Orbital Swoosh -->
+  <path
+    d="M 20 34.5 C 32 32, 46.5 25.5, 52 19.5 C 54.5 16.8, 52 14.5, 47.5 15.5 C 50.5 15.8, 51.2 17.5, 49 20 C 43 25.5, 30.5 30.5, 20 32.8 Z"
+    fill="url(#rhGrad)"
+  />
+
+  <!-- 3-Tier Server Stack Nested Inside the R Arch -->
+  <rect x="23.5" y="36.5" width="11.5" height="3.1" rx="1" fill="#13192e" stroke="#475569" stroke-width="0.5" />
+  <circle cx="25.4" cy="38.05" r="0.85" fill="#e879f9" />
+  <rect x="27.4" y="37.65" width="5.8" height="0.8" rx="0.4" fill="#64748b" />
+
+  <rect x="23.5" y="40.8" width="11.5" height="3.1" rx="1" fill="#13192e" stroke="#475569" stroke-width="0.5" />
+  <circle cx="25.4" cy="42.35" r="0.85" fill="#a855f7" />
+  <rect x="27.4" y="41.95" width="5.8" height="0.8" rx="0.4" fill="#64748b" />
+
+  <rect x="23.5" y="45.1" width="11.5" height="3.1" rx="1" fill="#13192e" stroke="#475569" stroke-width="0.5" />
+  <circle cx="25.4" cy="46.65" r="0.85" fill="#22d3ee" />
+  <rect x="27.4" y="46.25" width="5.8" height="0.8" rx="0.4" fill="#64748b" />
+</svg>
