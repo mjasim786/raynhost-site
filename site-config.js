@@ -10,7 +10,7 @@ window.SITE_CONFIG = {
     domain: "raynhost.com",
     tagline: "Fast, Worry-Free WordPress Hosting for Local Businesses",
     supportEmail: "support@raynhost.com",
-    SalesEmail: "sales@raynhost.com",
+    salesEmail: "sales@raynhost.com",
     billingEmail: "billing@raynhost.com",
     regionNote: "raynhost.com • Managed Cloud & WordPress Hosting",
     onboardingWindow: "24–48 hours",
