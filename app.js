@@ -310,10 +310,10 @@
 
       const subject = encodeURIComponent(`Hosting Reservation: ${plan.name} (${billing}) - ${domain}`);
       const body = encodeURIComponent(summary);
-      const mailtoHref = `mailto:${config.brand.supportEmail}?subject=${subject}&body=${body}`;
+      const mailtoHref = `mailto:${config.brand.salesEmail}?subject=${subject}&body=${body}`;
       showOrderResult(
         "Reservation summary ready",
-        `Send this reservation to ${config.brand.supportEmail} using your email app or copy it below. We reply within ${config.brand.onboardingWindow}.`,
+        `Send this reservation to ${config.brand.salesEmail} using your email app or copy it below. We reply within ${config.brand.onboardingWindow}.`,
         summary,
         mailtoHref
       );
