@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Does Web Hosting Affect SEO? Core Web Vitals &amp; TTFB Guide — RaynHost</title>
+  <meta name="description" content="Learn how web hosting affects Google rankings through TTFB, Core Web Vitals, server location, uptime, and security—plus how to test if your host is slowing your site.">
+  <link rel="canonical" href="https://raynhost.com/articles/how-web-hosting-affects-seo.html">
+  <meta property="og:title" content="How Your Web Host Affects Google Rankings, Core Web Vitals, and TTFB">
+  <meta property="og:description" content="How TTFB, NVMe storage, server uptime, and Cloudflare caching shape Core Web Vitals and SEO.">
+  <meta property="og:type" content="article">
+  <meta property="og:url" content="https://raynhost.com/articles/how-web-hosting-affects-seo.html">
+  <link rel="icon" type="image/svg+xml" href="../brand-icon.svg">
+  <link rel="stylesheet" href="../styles.css">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          { "@type": "ListItem", "position": 1, "name": "Home", "item": "https://raynhost.com/" },
+          { "@type": "ListItem", "position": 2, "name": "Guides", "item": "https://raynhost.com/articles.html" },
+          { "@type": "ListItem", "position": 3, "name": "How Web Hosting Affects SEO", "item": "https://raynhost.com/articles/how-web-hosting-affects-seo.html" }
+        ]
+      },
+      {
+        "@type": "Article",
+        "headline": "How Your Web Host Affects Google Rankings, Core Web Vitals, and TTFB",
+        "description": "Learn how web hosting affects Google rankings through TTFB, Core Web Vitals, server location, uptime, and security—plus how to test if your host is slowing your site.",
+        "author": { "@type": "Organization", "name": "RaynHost" },
+        "publisher": { "@type": "Organization", "name": "RaynHost", "url": "https://raynhost.com" },
+        "mainEntityOfPage": "https://raynhost.com/articles/how-web-hosting-affects-seo.html",
+        "datePublished": "2026-12-09",
+        "dateModified": "2026-12-09"
+      },
+      {
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "Is web hosting a direct Google ranking factor?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Google does not rank websites based on which hosting company name appears on an IP lookup, but hosting directly controls TTFB, Core Web Vitals (LCP and INP), HTTPS reliability, and server uptime—all of which affect crawl stats and search performance."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Can a CDN fix slow web hosting?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "A CDN accelerates static assets and cached public HTML, but cache misses, WordPress admin dashboards, logged-in users, and WooCommerce checkouts still hit your origin server. Fast NVMe origin hosting remains essential."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Will switching web hosts hurt my SEO rankings?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Not when done properly. Keeping URLs, page content, and HTTPS intact while cutting over DNS with zero downtime protects your rankings, and faster server response times often improve crawl stats."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Does shared hosting hurt SEO?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Quality shared hosting with NVMe SSD storage, proper account isolation, and page caching easily passes Core Web Vitals. Only overcrowded, oversold shared servers hurt SEO."
+            }
+          }
+        ]
+      }
+    ]
+  }
+  </script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="container nav-bar">
+      <a href="../index.html" class="brand-link">
+        <span class="brand-mark" aria-hidden="true"><img src="../brand-icon.svg" alt=""></span>
+        <span class="brand-wordmark"><span class="brand-rayn">Rayn</span><span class="brand-host">Host</span></span>
+      </a>
+      <nav class="nav-links" id="primaryNav" aria-label="Main navigation">
+        <a href="../index.html#features">Why Us</a>
+        <a href="../index.html#web-only">Email Clarity</a>
+        <a href="../index.html#pricing">Pricing</a>
+        <a href="../index.html#faq">FAQ</a>
+        <a href="../articles.html">Guides</a>
+        <a href="../support-scope.html">Support Scope</a>
+      </nav>
+      <div class="nav-actions">
+        <a href="../index.html#pricing" class="btn btn-primary">View Plans</a>
+        <button type="button" class="mobile-menu-btn" id="mobileMenuBtn" aria-expanded="false" aria-controls="primaryNav" aria-label="Toggle navigation menu">☰</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="prose-page">
+    <div class="container">
+      <nav class="breadcrumbs" aria-label="Breadcrumb">
+        <a href="../index.html">Home</a>
+        <span aria-hidden="true">/</span>
+        <a href="../articles.html">Guides</a>
+        <span aria-hidden="true">/</span>
+        <span>How Web Hosting Affects SEO</span>
+      </nav>
+
+      <article class="prose-card">
+        <span class="article-tag">Speed &amp; SEO</span>
+        <h1>How Your Web Host Affects Google Rankings, Core Web Vitals, and TTFB</h1>
+        <div class="prose-meta">
+          Published December 9, 2026 &bull; 7 min read &bull; RaynHost Guides
+        </div>
+
+        <p>
+          When a website stalls on page two of Google, most business owners tweak headlines or install another SEO plugin. Rarely do they look at the server answering every request.
+        </p>
+        <p>
+          Yet your web host sits at the start of every visitor click and Googlebot crawl. You cannot optimize your way past an overloaded CPU, slow disk I/O, or repeated server timeouts with front-end plugins alone. Here is how hosting directly shapes Core Web Vitals, crawl efficiency, and organic visibility.
+        </p>
+
+        <h2>1. Time to First Byte (TTFB) and Largest Contentful Paint (LCP)</h2>
+        <p>
+          When someone clicks your link in search results, their browser waits for the very first byte of HTML from your server—known as <strong>Time to First Byte (TTFB)</strong>.
+        </p>
+        <p>
+          Google's Core Web Vitals threshold for <strong>Largest Contentful Paint (LCP)</strong> is <code>2.5 seconds</code> or less. Because the browser cannot start downloading your hero image or stylesheet until the initial HTML arrives, a sluggish <code>1.3s</code> server response eats more than half of your entire speed budget before the page even starts painting.
+        </p>
+        <ul>
+          <li><strong>Oversold servers:</strong> Too many neighbors fighting for shared CPU/RAM causes unpredictable response spikes.</li>
+          <li><strong>Legacy HDD/SATA drives:</strong> WordPress queries the database constantly; <strong>NVMe SSD storage</strong> handles database reads and writes dramatically faster.</li>
+          <li><strong>Missing page caching:</strong> Without LiteSpeed/Nginx page caching, WordPress rebuilds every page via PHP and MySQL for every visitor.</li>
+        </ul>
+
+        <h2>2. Uptime, 5xx Errors, and Googlebot Crawl Budget</h2>
+        <p>
+          When Googlebot encounters repeated <code>500</code>, <code>502</code>, or <code>503</code> errors or connection timeouts, Google temporarily throttles crawling to avoid overwhelming your server. Prolonged outages can delay indexing of new pages or even cause URLs to drop temporarily from search results.
+        </p>
+
+        <h2>3. Server Location, Cloudflare DNS, and Latency</h2>
+        <p>
+          Physical distance between your origin server and your local customers adds round-trip latency to every uncached request and checkout step. Hosting in a region close to your target customers—and layering <strong>Cloudflare DNS and CDN caching</strong> on top—cuts latency for both nearby visitors and global crawlers.
+        </p>
+
+        <h2>4. Security, SSL Reliability, and Clean Server Isolation</h2>
+        <p>
+          Expired SSL certificates trigger full-screen browser warnings that immediately spike bounce rates. Worse, weak isolation or neglected malware on shared servers can allow spam injections or shared-IP issues. Look for auto-renewing SSL, isolated accounts, web-only hosting (separating risky email servers from web servers), and daily off-site backups.
+        </p>
+
+        <h2>5. How to Test If Your Current Host Is Holding Back SEO</h2>
+        <div class="table-wrap">
+          <table class="scope-table">
+            <thead>
+              <tr>
+                <th>Check</th>
+                <th>Where to Look</th>
+                <th>Healthy Target</th>
+                <th>Warning Sign</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>TTFB</strong></td>
+                <td>Chrome DevTools &rarr; Network &rarr; Document timing</td>
+                <td>&lt; 200ms (cached), &lt; 600ms (uncached)</td>
+                <td>Consistently 800ms–1,500ms+</td>
+              </tr>
+              <tr>
+                <td><strong>Core Web Vitals</strong></td>
+                <td>Google Search Console &rarr; Experience</td>
+                <td>URLs marked <strong>Good</strong></td>
+                <td>Poor LCP across simple text pages</td>
+              </tr>
+              <tr>
+                <td><strong>Crawl Response</strong></td>
+                <td>Search Console &rarr; Settings &rarr; Crawl stats</td>
+                <td>&lt; 1% server/timeout errors</td>
+                <td>5xx spikes or host response &gt; 500ms</td>
+              </tr>
+              <tr>
+                <td><strong>Server Stack</strong></td>
+                <td>WordPress &rarr; Tools &rarr; Site Health &rarr; Server</td>
+                <td>PHP 8.2+, HTTP/2 or HTTP/3, NVMe</td>
+                <td>PHP 7.x or older, HTTP/1.1 only</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="article-callout">
+          <strong>2-Minute Diagnostic Trick:</strong> Test a clean text-only page with no heavy sliders or third-party embeds. If TTFB is still over 800ms, the bottleneck is your hosting server or missing page caching—not your theme.
+        </div>
+
+        <h2>Frequently Asked Questions</h2>
+        <div class="article-faq-list">
+          <div class="article-faq-item">
+            <h3>Is web hosting a direct Google ranking factor?</h3>
+            <p>Google doesn't rank sites based on your host's brand name, but hosting directly controls TTFB, Core Web Vitals (LCP and INP), HTTPS reliability, and uptime—all of which shape rankings and crawl efficiency.</p>
+          </div>
+          <div class="article-faq-item">
+            <h3>Can Cloudflare alone fix a slow web host?</h3>
+            <p>Cloudflare speeds up static assets and cached HTML, but dynamic requests, cache misses, WooCommerce carts, and wp-admin still hit your origin server. Fast NVMe origin hosting remains essential.</p>
+          </div>
+          <div class="article-faq-item">
+            <h3>Will switching hosts hurt my SEO?</h3>
+            <p>No—provided your URLs, content, metadata, and HTTPS stay intact and DNS is cut over with zero downtime. Moving to a faster host typically improves Core Web Vitals and Googlebot response times.</p>
+          </div>
+          <div class="article-faq-item">
+            <h3>Does shared hosting hurt SEO?</h3>
+            <p>Quality shared hosting with NVMe SSD storage, fair resource limits, and server-level caching passes Core Web Vitals easily. Only overcrowded budget servers hurt SEO.</p>
+          </div>
+        </div>
+
+        <div class="article-cta-box">
+          <h2>Upgrade to NVMe WordPress hosting built for Core Web Vitals</h2>
+          <p>RaynHost includes NVMe SSD storage, tuned LiteSpeed/Nginx caching, Cloudflare DNS &amp; DDoS setup, free SSL, and zero-downtime migration on Business and Managed Care plans.</p>
+          <div class="article-cta-actions">
+            <a href="../index.html#pricing" class="btn btn-primary">View Hosting Plans</a>
+            <a href="migrate-wordpress-site-zero-downtime.html" class="btn btn-secondary">Read Zero-Downtime Migration Guide</a>
+          </div>
+        </div>
+      </article>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-grid">
+        <div class="footer-brand">
+          <div class="footer-brand-head">
+            <img src="../brand-icon.svg" alt="RaynHost Icon">
+            <strong data-brand-name>RaynHost</strong>
+          </div>
+          <p>Support: <a href="mailto:support@raynhost.com" data-support-email-link>support@raynhost.com</a></p>
+        </div>
+        <nav class="footer-links" aria-label="Legal and policy links">
+          <a href="../index.html">Home</a>
+          <a href="../articles.html">Guides</a>
+          <a href="../support-scope.html">Support Scope</a>
+          <a href="../terms.html">Terms of Service</a>
+          <a href="../aup.html">Acceptable Use Policy</a>
+          <a href="../privacy.html">Privacy Policy</a>
+        </nav>
+      </div>
+      <div class="footer-bottom">
+        <span>&copy; <span data-copyright-year>2026</span> <span data-brand-name>RaynHost</span>. All rights reserved.</span>
+        <span>Web-only hosting • 30-day hosting refund guarantee</span>
+      </div>
+    </div>
+  </footer>
+
+  <script src="../site-config.js"></script>
+  <script src="../app.js"></script>
+</body>
+</html>

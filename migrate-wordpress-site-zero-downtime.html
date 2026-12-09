@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>How to Migrate WordPress to a New Host (Zero Downtime) — RaynHost</title>
+  <meta name="description" content="Step-by-step guide to migrating your WordPress website to a new host with zero downtime, intact HTTPS, preserved business email DNS, and zero SEO loss.">
+  <link rel="canonical" href="https://raynhost.com/articles/migrate-wordpress-site-zero-downtime.html">
+  <meta property="og:title" content="How to Migrate Your WordPress Site to a New Host With Zero Downtime">
+  <meta property="og:description" content="Move your WordPress files, database, SSL, and email DNS cleanly without taking your site offline.">
+  <meta property="og:type" content="article">
+  <meta property="og:url" content="https://raynhost.com/articles/migrate-wordpress-site-zero-downtime.html">
+  <link rel="icon" type="image/svg+xml" href="../brand-icon.svg">
+  <link rel="stylesheet" href="../styles.css">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          { "@type": "ListItem", "position": 1, "name": "Home", "item": "https://raynhost.com/" },
+          { "@type": "ListItem", "position": 2, "name": "Guides", "item": "https://raynhost.com/articles.html" },
+          { "@type": "ListItem", "position": 3, "name": "Migrate WordPress With Zero Downtime", "item": "https://raynhost.com/articles/migrate-wordpress-site-zero-downtime.html" }
+        ]
+      },
+      {
+        "@type": "Article",
+        "headline": "How to Migrate Your WordPress Site to a New Host With Zero Downtime",
+        "description": "Step-by-step guide to migrating your WordPress website to a new host with zero downtime, intact HTTPS, preserved business email DNS, and zero SEO loss.",
+        "author": { "@type": "Organization", "name": "RaynHost" },
+        "publisher": { "@type": "Organization", "name": "RaynHost", "url": "https://raynhost.com" },
+        "mainEntityOfPage": "https://raynhost.com/articles/migrate-wordpress-site-zero-downtime.html",
+        "datePublished": "2026-12-09",
+        "dateModified": "2026-12-09"
+      },
+      {
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "How long does WordPress migration take?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Copying files and database typically takes 15 to 60 minutes depending on media size. With a lowered DNS TTL (300 seconds), most traffic shifts within minutes of updating DNS while full global propagation finishes within 24 to 48 hours."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Will migrating my WordPress site hurt my SEO?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "No—as long as your URLs, page content, metadata, and HTTPS remain identical and there is no prolonged downtime, your rankings remain intact."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "What happens to my business email when I change web hosts?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "If you use Zoho Mail, Google Workspace, or Microsoft 365, keeping your MX, SPF, and DKIM records intact prevents any email interruption. If your old host also hosted mailboxes, migrate mailboxes before switching MX records."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Should I cancel my old hosting immediately after switching DNS?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "No. Keep your old hosting account active for 48 to 72 hours after updating DNS so visitors with cached DNS records stay online and you keep a live fallback."
+            }
+          }
+        ]
+      }
+    ]
+  }
+  </script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="container nav-bar">
+      <a href="../index.html" class="brand-link">
+        <span class="brand-mark" aria-hidden="true"><img src="../brand-icon.svg" alt=""></span>
+        <span class="brand-wordmark"><span class="brand-rayn">Rayn</span><span class="brand-host">Host</span></span>
+      </a>
+      <nav class="nav-links" id="primaryNav" aria-label="Main navigation">
+        <a href="../index.html#features">Why Us</a>
+        <a href="../index.html#web-only">Email Clarity</a>
+        <a href="../index.html#pricing">Pricing</a>
+        <a href="../index.html#faq">FAQ</a>
+        <a href="../articles.html">Guides</a>
+        <a href="../support-scope.html">Support Scope</a>
+      </nav>
+      <div class="nav-actions">
+        <a href="../index.html#pricing" class="btn btn-primary">View Plans</a>
+        <button type="button" class="mobile-menu-btn" id="mobileMenuBtn" aria-expanded="false" aria-controls="primaryNav" aria-label="Toggle navigation menu">☰</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="prose-page">
+    <div class="container">
+      <nav class="breadcrumbs" aria-label="Breadcrumb">
+        <a href="../index.html">Home</a>
+        <span aria-hidden="true">/</span>
+        <a href="../articles.html">Guides</a>
+        <span aria-hidden="true">/</span>
+        <span>Zero-Downtime WordPress Migration</span>
+      </nav>
+
+      <article class="prose-card">
+        <span class="article-tag">Migration</span>
+        <h1>How to Migrate Your WordPress Site to a New Host With Zero Downtime</h1>
+        <div class="prose-meta">
+          Published December 9, 2026 &bull; 7 min read &bull; RaynHost Guides
+        </div>
+
+        <p>
+          Leaving a slow host like GoDaddy, Bluehost, or an overcrowded shared provider shouldn't put your leads, checkout, or business email offline. Because DNS lets you run a full copy on the new server <em>before</em> pointing public traffic there, a clean migration has <strong>zero downtime</strong>.
+        </p>
+
+        <div class="article-callout">
+          <strong>Prefer hands-off migration?</strong> RaynHost includes <strong>1 free website migration</strong> on Business WordPress ($19/mo) and <strong>up to 2 free migrations</strong> on Managed Care + Hosting ($39/mo), plus MX/SPF/DKIM email DNS verification during onboarding.
+        </div>
+
+        <h2>Step 1: Lower Your DNS TTL 24 Hours Early</h2>
+        <p>
+          Log into your DNS provider (Cloudflare or your domain registrar) and set the TTL on your root <code>A</code> record and <code>www</code> record to <code>300</code> seconds (5 minutes) at least 24 hours ahead of your move. This makes the eventual IP switchover propagate in minutes instead of hours.
+        </p>
+
+        <h2>Step 2: Create a Full Fallback Backup</h2>
+        <p>Before touching anything on your old server, save a local copy of:</p>
+        <ul>
+          <li>Your WordPress files (<code>wp-content/</code>, <code>wp-config.php</code>, <code>.htaccess</code>)</li>
+          <li>A complete MySQL/MariaDB <code>.sql</code> database export</li>
+          <li>Your current DNS zone records (<code>A</code>, <code>CNAME</code>, <code>MX</code>, <code>SPF</code>, <code>DKIM</code>, and <code>DMARC</code>)</li>
+        </ul>
+
+        <h2>Step 3: Copy Files &amp; Database to Your New Host</h2>
+        <ul>
+          <li><strong>Plugin method (fast for sites under ~2 GB):</strong> Install <em>WPvivid</em>, <em>Duplicator</em>, or <em>All-in-One WP Migration</em> on both your old site and a fresh WordPress install on the new server, then transfer the package.</li>
+          <li><strong>Manual method (best for large media libraries):</strong> Transfer files via SFTP/SSH, create a new database on the new server, import the <code>.sql</code> dump, and update credentials in <code>wp-config.php</code>.</li>
+        </ul>
+
+        <h2>Step 4: Preview Privately Before Updating Public DNS</h2>
+        <p>
+          Test the migrated site using your local computer's <code>hosts</code> file (<code>C:\Windows\System32\drivers\etc\hosts</code> on Windows, or <code>/etc/hosts</code> on macOS/Linux) pointing your domain temporarily to the new server IP:
+        </p>
+        <pre><code>NEW.SERVER.IP.ADDRESS yourdomain.com
+NEW.SERVER.IP.ADDRESS www.yourdomain.com</code></pre>
+        <p>
+          Check key pages, images, <code>/wp-admin/</code> login, and contact forms in an incognito window—then remove the temporary lines from your <code>hosts</code> file once verified.
+        </p>
+
+        <h2>Step 5: Protect Business Email During Cutover</h2>
+        <p>
+          If you use <strong>Zoho Mail, Google Workspace, or Microsoft 365</strong>, keep your exact <code>MX</code>, <code>SPF</code>, <code>DKIM</code>, and <code>DMARC</code> DNS records intact when switching web hosts so your inbox never misses a message. If your old host still runs your email mailboxes, migrate mail to a dedicated provider first before changing DNS.
+        </p>
+
+        <h2>Step 6: Update DNS &amp; Verify SSL Immediately</h2>
+        <ol>
+          <li>Point your <code>A</code> record (and <code>www</code> record) to the new server IP during low-traffic hours.</li>
+          <li>Verify your free SSL certificate is active on the new host right away so visitors never see HTTPS warnings.</li>
+          <li>Wait <strong>48–72 hours</strong> before canceling your old hosting account so every cached DNS resolver finishes moving over.</li>
+        </ol>
+
+        <h2>Step 7: Monitor Search Console After Moving</h2>
+        <p>
+          Over the following week, check <strong>Google Search Console &rarr; Settings &rarr; Crawl Stats</strong> to confirm zero <code>5xx</code> errors and faster server response times. Learn what to watch in <a href="how-web-hosting-affects-seo.html">How Your Web Host Affects Google Rankings, Core Web Vitals, and TTFB</a>.
+        </p>
+
+        <h2>Frequently Asked Questions</h2>
+        <div class="article-faq-list">
+          <div class="article-faq-item">
+            <h3>How long does WordPress migration take?</h3>
+            <p>Copying files and database takes 15–60 minutes for most small business sites. With a 300-second DNS TTL, most visitors reach the new server within minutes of cutover, and global DNS settles within 24–48 hours.</p>
+          </div>
+          <div class="article-faq-item">
+            <h3>Will migrating my WordPress site hurt my SEO?</h3>
+            <p>No—when URLs, page content, metadata, and HTTPS stay unchanged with zero downtime, rankings remain safe, and faster server response times often boost Core Web Vitals.</p>
+          </div>
+          <div class="article-faq-item">
+            <h3>What happens to my emails when I switch hosts?</h3>
+            <p>External email like Zoho Mail, Google Workspace, or Microsoft 365 continues working uninterrupted as long as your MX, SPF, and DKIM DNS records are preserved.</p>
+          </div>
+          <div class="article-faq-item">
+            <h3>Should I cancel my old host right after flipping DNS?</h3>
+            <p>No. Keep your old plan active for 48–72 hours after switching DNS as a safety buffer while global DNS caches refresh.</p>
+          </div>
+        </div>
+
+        <div class="article-cta-box">
+          <h2>Let RaynHost handle your migration during low-traffic hours</h2>
+          <p>Free WordPress migration is included on Business WordPress ($19/mo) and Managed Care ($39/mo), complete with SSL setup, daily off-site backups, and external email DNS checks.</p>
+          <div class="article-cta-actions">
+            <a href="../index.html#pricing" class="btn btn-primary">Reserve Your Plan</a>
+            <a href="../support-scope.html" class="btn btn-secondary">Review Support Scope</a>
+          </div>
+        </div>
+      </article>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-grid">
+        <div class="footer-brand">
+          <div class="footer-brand-head">
+            <img src="../brand-icon.svg" alt="RaynHost Icon">
+            <strong data-brand-name>RaynHost</strong>
+          </div>
+          <p>Support: <a href="mailto:support@raynhost.com" data-support-email-link>support@raynhost.com</a></p>
+        </div>
+        <nav class="footer-links" aria-label="Legal and policy links">
+          <a href="../index.html">Home</a>
+          <a href="../articles.html">Guides</a>
+          <a href="../support-scope.html">Support Scope</a>
+          <a href="../terms.html">Terms of Service</a>
+          <a href="../aup.html">Acceptable Use Policy</a>
+          <a href="../privacy.html">Privacy Policy</a>
+        </nav>
+      </div>
+      <div class="footer-bottom">
+        <span>&copy; <span data-copyright-year>2026</span> <span data-brand-name>RaynHost</span>. All rights reserved.</span>
+        <span>Web-only hosting • 30-day hosting refund guarantee</span>
+      </div>
+    </div>
+  </footer>
+
+  <script src="../site-config.js"></script>
+  <script src="../app.js"></script>
+</body>
+</html>
