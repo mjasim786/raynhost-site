@@ -355,6 +355,31 @@
     box.hidden = false;
   }
 
+  function setupArticleFilters() {
+    const filterBar = document.getElementById("articlesFilterBar");
+    const grid = document.getElementById("articlesHubGrid");
+    if (!filterBar || !grid) return;
+
+    const pills = filterBar.querySelectorAll(".filter-pill[data-filter]");
+    const cards = grid.querySelectorAll(".article-card[data-category]");
+
+    pills.forEach((pill) => {
+      pill.addEventListener("click", () => {
+        const filter = pill.getAttribute("data-filter");
+        pills.forEach((p) => {
+          const isActive = p === pill;
+          p.classList.toggle("active", isActive);
+          p.setAttribute("aria-pressed", String(isActive));
+        });
+
+        cards.forEach((card) => {
+          const matches = filter === "all" || card.getAttribute("data-category") === filter;
+          card.hidden = !matches;
+        });
+      });
+    });
+  }
+
   document.addEventListener("DOMContentLoaded", () => {
     hydrateBrandText();
     renderPricing();
@@ -363,5 +388,6 @@
     setupBillingToggle();
     setupMobileMenu();
     setupOrderModal();
+    setupArticleFilters();
   });
 })();
