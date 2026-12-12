@@ -1,4 +1,4 @@
-const SESSION_SECONDS=604800, VERIFY_SECONDS=86400, RESET_SECONDS=3600, PBKDF2_ITERATIONS=310000;
+const SESSION_SECONDS=604800, VERIFY_SECONDS=86400, RESET_SECONDS=3600, PBKDF2_ITERATIONS=100000;
 const enc=new TextEncoder();
 const json=(data,status=200,headers={})=>new Response(JSON.stringify(data),{status,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store",...headers}});
 const bytes=n=>{const a=new Uint8Array(n);crypto.getRandomValues(a);return a;};
