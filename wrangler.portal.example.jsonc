@@ -16,7 +16,7 @@
     "database_id": "d8df75d2-a4ed-4ced-8427-9041d56f489f"
   }],
   "vars": {
-    "APP_ORIGIN": "https://REPLACE_WITH_PORTAL_PREVIEW_HOST",
+    "APP_ORIGIN": "https://raynhost-portal-preview.mjcareer786.workers.dev",
     "MAIL_FROM": "RaynHost <no-reply@notify.raynhost.com>"
   }
 }
