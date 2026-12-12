@@ -1,8 +1,13 @@
-# Keep repository and implementation documentation out of the public static asset bundle.
+# Public static assets only. Keep repository internals and backend source private.
 README.md
 wrangler.jsonc
+wrangler.portal*.jsonc
+*.jsonc
+.gitignore
 .assetsignore
 docs/
+db/
+worker/
 .git/
 .github/
 node_modules/
