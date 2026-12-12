@@ -1,1 +1,53 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Customer portal | RaynHost</title><link rel="stylesheet" href="/portal.css"></head><body><main class="panel"><a class="brand" href="/">Rayn<span>Host</span></a><h1 id="welcome">Your account</h1><p id="email"></p><p>WordPress Hosting customer dashboard foundation. Orders, invoices, and support will appear here as those workflows are added.</p><button id="logout">Sign out</button><a class="toplink" href="/">Back to RaynHost</a></main><script src="/portal.js" defer></script></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Customer portal | RaynHost</title>
+<link rel="stylesheet" href="/portal.css">
+</head>
+<body>
+<main class="dashboard">
+  <header class="dashboard-header">
+    <a class="brand" href="/">Rayn<span>Host</span></a>
+    <button id="logout" class="secondary-button" type="button">Sign out</button>
+  </header>
+  <section class="welcome">
+    <h1 id="welcome">Your account</h1>
+    <p id="email"></p>
+    <p>Manage your WordPress Hosting with RaynHost.</p>
+  </section>
+  <div id="dashboard-message" class="msg" role="status" aria-live="polite"></div>
+  <section class="dashboard-section">
+    <div class="section-heading"><div><h2>WordPress Hosting plans</h2><p>Choose a plan to submit your hosting order. Annual billing includes two months free.</p></div></div>
+    <div id="plans" class="plan-grid" aria-live="polite"><p>Loading plans…</p></div>
+  </section>
+  <section class="dashboard-section order-section">
+    <div class="section-heading"><div><h2>Place an order</h2><p>Submit your requirements. We will review the request and contact you about setup and payment.</p></div></div>
+    <form id="order-form" class="order-form">
+      <label for="order-plan">Hosting plan</label>
+      <select id="order-plan" name="plan_id" required></select>
+      <label for="billing-cycle">Billing cycle</label>
+      <select id="billing-cycle" name="billing_cycle" required>
+        <option value="monthly">Monthly</option>
+        <option value="annual">Annual — pay for 10 months</option>
+      </select>
+      <label for="domain-name">Website domain (optional)</label>
+      <input id="domain-name" name="domain_name" type="text" maxlength="253" placeholder="example.com">
+      <label class="check-label"><input name="migration_required" type="checkbox" value="yes"> I need an existing WordPress website migrated</label>
+      <label for="order-notes">Additional requirements (optional)</label>
+      <textarea id="order-notes" name="customer_notes" rows="3" maxlength="1000" placeholder="Tell us about your website or migration requirements."></textarea>
+      <button id="submit-order" type="submit">Submit hosting order</button>
+      <p class="small">Submitting an order does not charge you or activate hosting. Payment and provisioning are arranged after review.</p>
+    </form>
+  </section>
+  <section class="dashboard-section">
+    <div class="section-heading"><div><h2>Your orders</h2><p>Track requests submitted from this account.</p></div></div>
+    <div id="orders" class="orders-list"><p>Loading your orders…</p></div>
+  </section>
+  <footer class="dashboard-footer"><a href="/">Back to RaynHost</a></footer>
+</main>
+<script src="/portal.js" defer></script>
+</body>
+</html>
