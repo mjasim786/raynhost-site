@@ -1,0 +1,12 @@
+# Keep repository and implementation documentation out of the public static asset bundle.
+README.md
+wrangler.jsonc
+.assetsignore
+docs/
+.git/
+.github/
+node_modules/
+.wrangler/
+.dev.vars
+.dev.vars.*
+!.dev.vars.example
