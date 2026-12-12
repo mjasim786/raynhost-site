@@ -10,5 +10,6 @@
     "database_name": "raynhost-portal-dev",
     "database_id": "REPLACE_WITH_DEVELOPMENT_DATABASE_ID"
   }],
-  "vars": { "APP_ORIGIN": "https://REPLACE_WITH_PORTAL_PREVIEW_HOST" }
+  "vars": { "APP_ORIGIN": "https://REPLACE_WITH_PORTAL_PREVIEW_HOST",
+    "MAIL_FROM": "RaynHost <no-reply@notify.raynhost.com>" }
 }
