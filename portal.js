@@ -15,4 +15,4 @@ function renderOrders(orders){const root=document.querySelector("#orders");root.
 const orderForm=document.querySelector("#order-form");
 orderForm?.addEventListener("submit",async event=>{event.preventDefault();const button=document.querySelector("#submit-order"),message=document.querySelector("#dashboard-message");button.disabled=true;message.style.display="none";try{const form=new FormData(orderForm);const result=await post("orders",{plan_id:form.get("plan_id"),billing_cycle:form.get("billing_cycle"),domain_name:form.get("domain_name"),migration_required:form.get("migration_required")==="yes",customer_notes:form.get("customer_notes")});showMessage(message,result.message);orderForm.reset();await loadDashboard()}catch(error){showMessage(message,error.message,true)}finally{button.disabled=false}});
 document.querySelector("#logout")?.addEventListener("click",async()=>{try{await post("logout",{})}finally{location.href="/login.html"}});
-if(location.pathname==="/portal.html")loadDashboard();
+if(location.pathname==="/portal.html"||location.pathname==="/portal")loadDashboard();
