@@ -55,7 +55,7 @@ async function adminApi(req,env,p,m){
  }
  if(m==="POST"&&p==="/api/admin/login"){
   let d;try{d=await readBody(req)}catch{return json({error:"Invalid request"},400)}
-  const em=email(d.email),pw=String(d.password||""),ip=await hash(String(req.headers.get("CF-Connecting-IP")||"unknown")+":"+em),now=Math.floor(Date.now()/1000);
+  const em=email(d.email),pw=String(d.password||""),ip=await hash(String(req.headers.get("CF-Connecting-IP")||"unknown")),now=Math.floor(Date.now()/1000);
   const recent=await env.DB.prepare("SELECT COUNT(*) AS n FROM admin_login_attempts WHERE ip_email_hash=? AND attempted_at>?").bind(ip,now-900).first();
   if(Number(recent?.n||0)>=5)return json({error:"Too many sign-in attempts. Try again in 15 minutes."},429);
   const a=await env.DB.prepare("SELECT id,email,password_hash,full_name,role,status FROM admin_users WHERE email=?").bind(em).first();
