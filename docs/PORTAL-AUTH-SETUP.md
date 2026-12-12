@@ -23,13 +23,13 @@ This is a development foundation, not a production security sign-off. Before pub
 4. Apply db/schema.sql to the development database.
 5. Add RESEND_API_KEY as a Cloudflare Worker secret.
 6. Set MAIL_FROM to a sender address on a verified Resend domain.
-7. Deploy with: npx wrangler deploy --config wrangler.portal.jsonc
+7. Set MAIL_FROM to `RaynHost <no-reply@notify.raynhost.com>` in the local preview config. This is a non-secret sender identity; only use it after Resend verifies the domain.\n8. Deploy with: npx wrangler deploy --config wrangler.portal.jsonc
 
 The existing wrangler.jsonc remains unchanged. Do not attach raynhost.com as a custom domain. Use a separate workers.dev preview URL.
 
 ## Transactional email
 
-Resend is the selected API adapter. Create an account, verify a sender domain, and create a restricted API key. Store the key only as a Worker secret; never commit it or expose it in browser JavaScript.
+Resend is the selected API adapter. Create an account, add `notify.raynhost.com` as a sending domain, verify the exact DNS records Resend provides, and create a restricted sending-only API key. Suggested From address: `RaynHost <no-reply@notify.raynhost.com>`. Keep click/open tracking disabled for security-sensitive verification and password-reset links. Store the key only as a Worker secret; never commit it or expose it in browser JavaScript.
 
 Domain verification requires DNS records. Review proposed records against the current Cloudflare DNS zone before adding anything. Preserve existing MX, SPF, DKIM, DMARC, and mailbox-routing records. If an SPF TXT record already exists at the same hostname, merge the provider include into that record rather than publishing a second SPF record. Do not change nameservers or incoming-mail routes.
 
