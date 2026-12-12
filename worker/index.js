@@ -32,9 +32,69 @@ if(m==="GET"&&p==="/api/me"){const c=await me(req,env);return c?json({customer:{
 if(m==="GET"&&p==="/api/orders"){const customer=await me(req,env);if(!customer)return json({error:"Please sign in to view your orders."},401);const rows=await env.DB.prepare("SELECT id,plan_id,plan_name_snapshot,billing_cycle,amount_minor,currency,domain_name,migration_required,status,created_at FROM hosting_orders WHERE customer_id=? ORDER BY created_at DESC LIMIT 50").bind(customer.id).all();return json({orders:rows.results||[]});}
 if(m==="POST"&&p==="/api/orders"){const customer=await me(req,env);if(!customer)return json({error:"Please sign in to place an order."},401);let d;try{d=await readBody(req)}catch{return json({error:"Invalid request"},400)}const plans={starter:{name:"Starter Local",monthly:900},business:{name:"Business WordPress",monthly:1900},managed:{name:"Managed Care + Hosting",monthly:3900}};const plan=plans[String(d.plan_id||"")],cycle=String(d.billing_cycle||""),domain=String(d.domain_name||"").trim().toLowerCase(),notes=String(d.customer_notes||"").trim(),migration=d.migration_required===true||d.migration_required===1;if(!plan||!["monthly","annual"].includes(cycle)||domain.length>253|| (domain&&!/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(domain))||notes.length>1000)return json({error:"Please check your plan and order details."},400);const amount=plan.monthly*(cycle==="annual"?10:1),now=Math.floor(Date.now()/1000),id=crypto.randomUUID();await env.DB.batch([env.DB.prepare("INSERT INTO hosting_orders(id,customer_id,service_type,plan_id,plan_name_snapshot,billing_cycle,amount_minor,currency,domain_name,migration_required,status,customer_notes,created_at,updated_at) VALUES(?,?,'wordpress_hosting',?,?,?,?,?,?,?,?,?,?,?)").bind(id,customer.id,String(d.plan_id),plan.name,cycle,amount,"USD",domain||null,migration?1:0,"pending",notes||null,now,now),env.DB.prepare("INSERT INTO audit_events(id,actor_customer_id,actor_type,event_type,target_type,target_id,metadata_json,created_at) VALUES(?,?,'customer','hosting_order.created','hosting_order',?,?,?)").bind(crypto.randomUUID(),customer.id,id,JSON.stringify({plan_id:d.plan_id,billing_cycle:cycle}),now)]);return json({message:"Your WordPress Hosting order has been received. Our team will review it and contact you with the next steps.",order:{id,plan_id:d.plan_id,plan_name:plan.name,billing_cycle:cycle,amount_minor:amount,currency:"USD",status:"pending",created_at:now}},201);}
 
+
+async function adminMe(req,env){const t=(req.headers.get("Cookie")||"").split(";").map(x=>x.trim()).find(x=>x.startsWith("rh_admin_session="))?.slice(17)||"";if(!t)return null;return env.DB.prepare("SELECT a.id,a.email,a.full_name,a.role FROM admin_sessions s JOIN admin_users a ON a.id=s.admin_id WHERE s.token_hash=? AND s.revoked_at IS NULL AND s.expires_at>? AND a.status='active'").bind(await hash(t),Math.floor(Date.now()/1000)).first();}
+const adminCookie=(v,age)=>"rh_admin_session="+v+"; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age="+age;
+const clearAdminCookie=()=>"rh_admin_session=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0";
+async function adminApi(req,env,p,m){
+ if(!env.DB)return json({error:"Database unavailable"},503);
+ if(m==="POST"&&(!req.headers.get("Origin")||req.headers.get("Origin")!==env.APP_ORIGIN))return json({error:"Origin rejected"},403);
+ if(m==="POST"&&p==="/api/admin/bootstrap"){
+  let d;try{d=await readBody(req)}catch{return json({error:"Invalid request"},400)}
+  if(!env.ADMIN_BOOTSTRAP_TOKEN||typeof d.bootstrap_token!=="string"||await hash(d.bootstrap_token)!==await hash(env.ADMIN_BOOTSTRAP_TOKEN))return json({error:"Bootstrap authorization failed"},403);
+  if(await env.DB.prepare("SELECT value FROM admin_settings WHERE key='first_admin_created'").first())return json({error:"Initial administrator setup has already been completed."},409);
+  const name=String(d.name||"").trim().slice(0,100),em=email(d.email),pw=d.password;
+  if(name.length<2||!validEmail(em)||!validPassword(pw))return json({error:"Enter a valid name, email, and password of at least 12 characters."},400);
+  const now=Math.floor(Date.now()/1000),id=crypto.randomUUID();
+  try{await env.DB.batch([
+   env.DB.prepare("INSERT INTO admin_users(id,email,password_hash,full_name,role,status,created_at,updated_at) VALUES(?,?,?,?,'owner','active',?,?)").bind(id,em,await passwordHash(pw),name,now,now),
+   env.DB.prepare("INSERT INTO admin_settings(key,value,updated_at) VALUES('first_admin_created',?,?)").bind(id,now),
+   env.DB.prepare("INSERT INTO audit_events(id,actor_customer_id,actor_type,event_type,target_type,target_id,metadata_json,created_at) VALUES(?,NULL,'admin','admin.bootstrap','admin_user',?,?,?)").bind(crypto.randomUUID(),id,JSON.stringify({email:em}),now)
+  ])}catch{return json({error:"Administrator could not be created. The email may already exist."},409)}
+  return json({message:"Initial administrator created. You can now sign in."},201);
+ }
+ if(m==="POST"&&p==="/api/admin/login"){
+  let d;try{d=await readBody(req)}catch{return json({error:"Invalid request"},400)}
+  const em=email(d.email),pw=String(d.password||""),ip=await hash(String(req.headers.get("CF-Connecting-IP")||"unknown")+":"+em),now=Math.floor(Date.now()/1000);
+  const recent=await env.DB.prepare("SELECT COUNT(*) AS n FROM admin_login_attempts WHERE ip_email_hash=? AND attempted_at>?").bind(ip,now-900).first();
+  if(Number(recent?.n||0)>=5)return json({error:"Too many sign-in attempts. Try again in 15 minutes."},429);
+  const a=await env.DB.prepare("SELECT id,email,password_hash,full_name,role,status FROM admin_users WHERE email=?").bind(em).first();
+  if(!a||a.status!=="active"||pw.length>128||!(await verifyPassword(pw,a.password_hash))){await env.DB.prepare("INSERT INTO admin_login_attempts(id,ip_email_hash,attempted_at) VALUES(?,?,?)").bind(crypto.randomUUID(),ip,now).run();return json({error:"Invalid administrator credentials."},401);}
+  const t=token(),expires=now+28800;
+  await env.DB.batch([
+   env.DB.prepare("INSERT INTO admin_sessions(id,admin_id,token_hash,created_at,expires_at,last_seen_at) VALUES(?,?,?,?,?,?)").bind(crypto.randomUUID(),a.id,await hash(t),now,expires,now),
+   env.DB.prepare("DELETE FROM admin_login_attempts WHERE ip_email_hash=?").bind(ip),
+   env.DB.prepare("INSERT INTO audit_events(id,actor_customer_id,actor_type,event_type,target_type,target_id,metadata_json,created_at) VALUES(?,NULL,'admin','admin.login','admin_user',?,?,?)").bind(crypto.randomUUID(),a.id,JSON.stringify({role:a.role}),now)
+  ]);
+  return json({admin:{email:a.email,name:a.full_name,role:a.role}},200,{"set-cookie":adminCookie(t,28800)});
+ }
+ if(m==="POST"&&p==="/api/admin/logout"){
+  const t=(req.headers.get("Cookie")||"").split(";").map(x=>x.trim()).find(x=>x.startsWith("rh_admin_session="))?.slice(17)||"";
+  if(t)await env.DB.prepare("UPDATE admin_sessions SET revoked_at=? WHERE token_hash=? AND revoked_at IS NULL").bind(Math.floor(Date.now()/1000),await hash(t)).run();
+  return json({message:"Signed out"},200,{"set-cookie":clearAdminCookie()});
+ }
+ const a=await adminMe(req,env);if(!a)return json({error:"Administrator sign-in required."},401);
+ if(m==="GET"&&p==="/api/admin/me")return json({admin:a});
+ if(m==="GET"&&p==="/api/admin/orders"){const rows=await env.DB.prepare("SELECT o.id,o.plan_id,o.plan_name_snapshot,o.billing_cycle,o.amount_minor,o.currency,o.domain_name,o.migration_required,o.status,o.customer_notes,o.created_at,o.updated_at,c.email AS customer_email,c.full_name AS customer_name FROM hosting_orders o JOIN customers c ON c.id=o.customer_id ORDER BY o.created_at DESC LIMIT 200").all();return json({orders:rows.results||[]});}
+ if(m==="GET"&&p==="/api/admin/customers"){const rows=await env.DB.prepare("SELECT id,email,full_name,status,email_verified_at,created_at,last_login_at FROM customers ORDER BY created_at DESC LIMIT 200").all();return json({customers:rows.results||[]});}
+ if(m==="POST"&&p==="/api/admin/order-status"){
+  if(!["owner","admin"].includes(a.role))return json({error:"You do not have permission to update orders."},403);
+  let d;try{d=await readBody(req)}catch{return json({error:"Invalid request"},400)}
+  const id=String(d.order_id||""),status=String(d.status||""),allowed=["pending","awaiting_payment","paid","provisioning","active","suspended","cancelled","failed"];
+  if(!/^[0-9a-f-]{36}$/i.test(id)||!allowed.includes(status))return json({error:"Invalid order or status."},400);
+  const old=await env.DB.prepare("SELECT status FROM hosting_orders WHERE id=?").bind(id).first();if(!old)return json({error:"Order not found."},404);
+  const now=Math.floor(Date.now()/1000);
+  await env.DB.batch([
+   env.DB.prepare("UPDATE hosting_orders SET status=?,updated_at=? WHERE id=?").bind(status,now,id),
+   env.DB.prepare("INSERT INTO audit_events(id,actor_customer_id,actor_type,event_type,target_type,target_id,metadata_json,created_at) VALUES(?,NULL,'admin','hosting_order.status_changed','hosting_order',?,?,?)").bind(crypto.randomUUID(),id,JSON.stringify({from:old.status,to:status,admin_id:a.id}),now)
+  ]);return json({message:"Order status updated.",status});
+ }
+ return json({error:"Not found"},404);
+}
+
 if(m==="POST"&&p==="/api/forgot-password"){let d;try{d=await readBody(req)}catch{return json({error:"Invalid request"},400)}const em=email(d.email);if(validEmail(em)){const c=await env.DB.prepare("SELECT id,email,full_name FROM customers WHERE email=? AND status='active' AND email_verified_at IS NOT NULL").bind(em).first();if(c){const t=await emailToken(env.DB,c.id,"reset_password",RESET_SECONDS),link=env.APP_ORIGIN+"/reset-password.html?token="+encodeURIComponent(t);try{await sendEmail(env,em,"Reset your RaynHost password","<p>Hello "+esc(c.full_name)+",</p><p><a href='"+link+"'>Reset your password</a></p><p>This link expires in one hour.</p>")}catch{}}}return json({message:"If an eligible account exists, a reset email will be sent."},202);}
 if(m==="POST"&&p==="/api/reset-password"){let d;try{d=await readBody(req)}catch{return json({error:"Invalid request"},400)}const t=String(d.token||""),pw=d.password;if(!/^[a-f0-9]{64}$/.test(t)||!validPassword(pw))return json({error:"Invalid token or password"},400);const now=Math.floor(Date.now()/1000),r=await env.DB.prepare("SELECT id,customer_id FROM email_tokens WHERE token_hash=? AND purpose='reset_password' AND consumed_at IS NULL AND expires_at>?").bind(await hash(t),now).first();if(!r)return json({error:"Invalid or expired link"},400);await env.DB.batch([env.DB.prepare("UPDATE email_tokens SET consumed_at=? WHERE id=? AND consumed_at IS NULL").bind(now,r.id),env.DB.prepare("UPDATE customers SET password_hash=?,updated_at=? WHERE id=?").bind(await passwordHash(pw),now,r.customer_id),env.DB.prepare("UPDATE sessions SET revoked_at=? WHERE customer_id=? AND revoked_at IS NULL").bind(now,r.customer_id)]);return json({message:"Password updated. Please sign in again."});}
 return json({error:"Not found"},404);}
-export default{async fetch(req,env){const u=new URL(req.url);let r;if(u.pathname.startsWith("/api/")){try{r=await api(req,env)}catch{r=json({error:"Unexpected server error"},500)}}else if(env.ASSETS)r=await env.ASSETS.fetch(req);else r=new Response("RaynHost portal preview");const h=new Headers(r.headers);h.set("x-content-type-options","nosniff");h.set("referrer-policy","strict-origin-when-cross-origin");h.set("x-frame-options","DENY");h.set("permissions-policy","camera=(), microphone=(), geolocation=()");
+export default{async fetch(req,env){const u=new URL(req.url);let r;if(u.pathname.startsWith("/api/admin/")){try{r=await adminApi(req,env,u.pathname,req.method)}catch{r=json({error:"Unexpected server error"},500)}}else if(u.pathname.startsWith("/api/")){try{r=await api(req,env)}catch{r=json({error:"Unexpected server error"},500)}}else if(env.ASSETS)r=await env.ASSETS.fetch(req);else r=new Response("RaynHost portal preview");const h=new Headers(r.headers);h.set("x-content-type-options","nosniff");h.set("referrer-policy","strict-origin-when-cross-origin");h.set("x-frame-options","DENY");h.set("permissions-policy","camera=(), microphone=(), geolocation=()");
 h.set("content-security-policy","default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'");
 h.set("strict-transport-security","max-age=31536000; includeSubDomains");return new Response(r.body,{status:r.status,statusText:r.statusText,headers:h});}};
