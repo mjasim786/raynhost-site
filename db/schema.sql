@@ -1,0 +1,148 @@
+PRAGMA foreign_keys = ON;
+
+-- Customer accounts. Password hashes are produced server-side with a modern
+-- password KDF; plaintext passwords are never stored.
+CREATE TABLE IF NOT EXISTS customers (
+  id TEXT PRIMARY KEY,
+  email TEXT NOT NULL COLLATE NOCASE UNIQUE,
+  password_hash TEXT NOT NULL,
+  full_name TEXT NOT NULL,
+  email_verified_at INTEGER,
+  status TEXT NOT NULL DEFAULT 'pending'
+    CHECK (status IN ('pending', 'active', 'suspended', 'closed')),
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  last_login_at INTEGER
+);
+
+CREATE INDEX IF NOT EXISTS idx_customers_status_created
+  ON customers(status, created_at);
+
+-- Store only a cryptographic hash of the random session token.
+CREATE TABLE IF NOT EXISTS sessions (
+  id TEXT PRIMARY KEY,
+  customer_id TEXT NOT NULL REFERENCES customers(id) ON DELETE CASCADE,
+  token_hash TEXT NOT NULL UNIQUE,
+  created_at INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL,
+  last_seen_at INTEGER NOT NULL,
+  revoked_at INTEGER,
+  ip_hash TEXT,
+  user_agent TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_sessions_customer
+  ON sessions(customer_id, expires_at);
+CREATE INDEX IF NOT EXISTS idx_sessions_expiry
+  ON sessions(expires_at);
+
+-- Store only hashes of high-entropy, single-use tokens.
+CREATE TABLE IF NOT EXISTS email_tokens (
+  id TEXT PRIMARY KEY,
+  customer_id TEXT NOT NULL REFERENCES customers(id) ON DELETE CASCADE,
+  token_hash TEXT NOT NULL UNIQUE,
+  purpose TEXT NOT NULL CHECK (purpose IN ('verify_email', 'reset_password')),
+  created_at INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL,
+  consumed_at INTEGER
+);
+
+CREATE INDEX IF NOT EXISTS idx_email_tokens_customer_purpose
+  ON email_tokens(customer_id, purpose, expires_at);
+
+CREATE TABLE IF NOT EXISTS hosting_orders (
+  id TEXT PRIMARY KEY,
+  customer_id TEXT NOT NULL REFERENCES customers(id),
+  service_type TEXT NOT NULL DEFAULT 'wordpress_hosting'
+    CHECK (service_type = 'wordpress_hosting'),
+  plan_id TEXT NOT NULL,
+  plan_name_snapshot TEXT NOT NULL,
+  billing_cycle TEXT NOT NULL CHECK (billing_cycle IN ('monthly', 'annual')),
+  amount_minor INTEGER NOT NULL CHECK (amount_minor >= 0),
+  currency TEXT NOT NULL,
+  domain_name TEXT,
+  migration_required INTEGER NOT NULL DEFAULT 0
+    CHECK (migration_required IN (0, 1)),
+  status TEXT NOT NULL DEFAULT 'pending'
+    CHECK (status IN ('pending', 'awaiting_payment', 'paid', 'provisioning', 'active', 'suspended', 'cancelled', 'failed')),
+  customer_notes TEXT,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_orders_customer_created
+  ON hosting_orders(customer_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_orders_status
+  ON hosting_orders(status, created_at);
+
+CREATE TABLE IF NOT EXISTS invoices (
+  id TEXT PRIMARY KEY,
+  order_id TEXT NOT NULL REFERENCES hosting_orders(id),
+  customer_id TEXT NOT NULL REFERENCES customers(id),
+  invoice_number TEXT NOT NULL UNIQUE,
+  amount_minor INTEGER NOT NULL CHECK (amount_minor >= 0),
+  currency TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'draft'
+    CHECK (status IN ('draft', 'issued', 'paid', 'void', 'overdue', 'refunded')),
+  issued_at INTEGER,
+  due_at INTEGER,
+  paid_at INTEGER,
+  created_at INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_invoices_customer_created
+  ON invoices(customer_id, created_at);
+
+-- Payment provider references only. Never store card numbers, CVV, or bank credentials.
+CREATE TABLE IF NOT EXISTS payment_events (
+  id TEXT PRIMARY KEY,
+  invoice_id TEXT NOT NULL REFERENCES invoices(id),
+  provider TEXT NOT NULL,
+  provider_event_id TEXT NOT NULL UNIQUE,
+  provider_payment_id TEXT,
+  event_type TEXT NOT NULL,
+  verified_at INTEGER NOT NULL,
+  payload_summary TEXT
+);
+
+CREATE TABLE IF NOT EXISTS support_tickets (
+  id TEXT PRIMARY KEY,
+  customer_id TEXT NOT NULL REFERENCES customers(id),
+  order_id TEXT REFERENCES hosting_orders(id),
+  subject TEXT NOT NULL,
+  priority TEXT NOT NULL DEFAULT 'normal'
+    CHECK (priority IN ('low', 'normal', 'high', 'urgent')),
+  status TEXT NOT NULL DEFAULT 'open'
+    CHECK (status IN ('open', 'in_progress', 'waiting_customer', 'resolved', 'closed')),
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_tickets_customer_updated
+  ON support_tickets(customer_id, updated_at);
+
+CREATE TABLE IF NOT EXISTS ticket_messages (
+  id TEXT PRIMARY KEY,
+  ticket_id TEXT NOT NULL REFERENCES support_tickets(id) ON DELETE CASCADE,
+  author_type TEXT NOT NULL CHECK (author_type IN ('customer', 'admin', 'system')),
+  author_id TEXT,
+  message TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_ticket_messages_ticket_created
+  ON ticket_messages(ticket_id, created_at);
+
+CREATE TABLE IF NOT EXISTS audit_events (
+  id TEXT PRIMARY KEY,
+  actor_customer_id TEXT REFERENCES customers(id),
+  actor_type TEXT NOT NULL CHECK (actor_type IN ('customer', 'admin', 'system')),
+  event_type TEXT NOT NULL,
+  target_type TEXT,
+  target_id TEXT,
+  metadata_json TEXT,
+  created_at INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_audit_events_created
+  ON audit_events(created_at);
