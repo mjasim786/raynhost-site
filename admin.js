@@ -10,7 +10,7 @@ $("#admin-login")?.addEventListener("submit",async e=>{e.preventDefault();const 
 $("#admin-bootstrap")?.addEventListener("submit",async e=>{e.preventDefault();const form=e.currentTarget;const b=form.querySelector("button");b.disabled=true;try{const r=await call("bootstrap",Object.fromEntries(new FormData(form)));say(r.message);form.reset()}catch(err){say(err.message,true)}finally{b.disabled=false}});
 if(location.pathname==="/admin-dashboard.html"){(async()=>{try{const d=await call("me");$("#admin-identity").textContent=d.admin.full_name+" · "+d.admin.role;await Promise.all([loadOrders(),loadCustomers()])}catch(e){location.href="/admin.html"}})()}
 $("#admin-logout")?.addEventListener("click",async()=>{try{await call("logout",{})}finally{location.href="/admin.html"}});
-document.querySelectorAll("[data-tab]").forEach(b=>b.addEventListener("click",()=>{document.querySelectorAll("[data-tab]").forEach(x=>x.classList.toggle("active",x===b));$("#orders-view").hidden=b.dataset.tab!=="orders";$("#customers-view").hidden=b.dataset.tab!=="customers";$("#audit-view").hidden=b.dataset.tab!=="audit"}));
+document.querySelectorAll("[data-tab]").forEach(b=>b.addEventListener("click",()=>{document.querySelectorAll("[data-tab]").forEach(x=>x.classList.toggle("active",x===b));$("#orders-view").hidden=b.dataset.tab!=="orders";$("#customers-view").hidden=b.dataset.tab!=="customers";$("#audit-view").hidden=b.dataset.tab!=="audit";if(b.dataset.tab==="audit")loadAudit()}));
 $("#refresh-orders")?.addEventListener("click",loadOrders);$("#refresh-customers")?.addEventListener("click",loadCustomers);
 
 $("#refresh-audit")?.addEventListener("click",loadAudit);
