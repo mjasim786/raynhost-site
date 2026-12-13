@@ -92,7 +92,7 @@ async function adminApi(req,env,p,m){
   const ch=await env.DB.prepare("SELECT c.id,c.admin_id,a.email,a.full_name,a.role,a.mfa_secret_enc FROM admin_mfa_challenges c JOIN admin_users a ON a.id=c.admin_id WHERE c.token_hash=? AND c.consumed_at IS NULL AND c.expires_at>? AND a.status='active' AND a.mfa_enabled_at IS NOT NULL").bind(await hash(challenge),now).first();
   if(!ch)return json({error:"MFA challenge expired. Sign in again."},401);
   let valid=false,usedRecovery=false;
-  if(typeof d.code==="string"&&/^\\d{6}$/.test(d.code)){valid=await verifyTotp(await decryptMfaSecret(env,ch.mfa_secret_enc),d.code);}
+  if(typeof d.code==="string"&&/^\d{6}$/.test(d.code)){valid=await verifyTotp(await decryptMfaSecret(env,ch.mfa_secret_enc),d.code);}
   if(!valid&&typeof d.recovery_code==="string"){const rh=await hash(d.recovery_code.trim().toUpperCase());const rec=await env.DB.prepare("SELECT id FROM admin_recovery_codes WHERE admin_id=? AND code_hash=? AND used_at IS NULL").bind(ch.admin_id,rh).first();if(rec){const upd=await env.DB.prepare("UPDATE admin_recovery_codes SET used_at=? WHERE id=? AND used_at IS NULL").bind(now,rec.id).run();valid=Number(upd.meta?.changes||0)===1;usedRecovery=valid;}}
   if(!valid){await env.DB.prepare("INSERT INTO admin_login_attempts(id,ip_email_hash,attempted_at) VALUES(?,?,?)").bind(crypto.randomUUID(),ip,now).run();return json({error:"Invalid authenticator or recovery code."},401);}
   await env.DB.prepare("UPDATE admin_mfa_challenges SET consumed_at=? WHERE id=? AND consumed_at IS NULL").bind(now,ch.id).run();
