@@ -15,7 +15,21 @@ const email=s=>String(s||"").trim().toLowerCase();
 const validEmail=s=>s.length<=254&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s);
 const validPassword=s=>typeof s==="string"&&s.length>=12&&s.length<=128;
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-async function readBody(req){if(Number(req.headers.get("Content-Length")||0)>12000)throw Error();return req.json();}
+async function readBody(req,maxBytes=12000){
+ const type=String(req.headers.get("Content-Type")||"").split(";")[0].trim().toLowerCase();
+ if(type!=="application/json")throw Error("JSON content type required");
+ const declared=req.headers.get("Content-Length");
+ if(declared!==null&&(!/^\\d+$/.test(declared)||Number(declared)>maxBytes))throw Error("Request body too large or invalid");
+ if(!req.body)return {};
+ const reader=req.body.getReader(),chunks=[];let total=0;
+ try{
+  while(true){const {done,value}=await reader.read();if(done)break;total+=value.byteLength;if(total>maxBytes){await reader.cancel();throw Error("Request body too large");}chunks.push(value);}
+ }finally{reader.releaseLock();}
+ const joined=new Uint8Array(total);let offset=0;for(const chunk of chunks){joined.set(chunk,offset);offset+=chunk.byteLength;}
+ const parsed=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(joined));
+ if(!parsed||typeof parsed!=="object"||Array.isArray(parsed))throw Error("JSON object required");
+ return parsed;
+}
 async function sendEmail(env,to,subject,html){if(!env.RESEND_API_KEY||!env.MAIL_FROM)throw Error("Email not configured");const r=await fetch("https://api.resend.com/emails",{method:"POST",headers:{authorization:"Bearer "+env.RESEND_API_KEY,"content-type":"application/json"},body:JSON.stringify({from:env.MAIL_FROM,to:[to],subject,html})});if(!r.ok)throw Error("Email delivery failed");}
 async function emailToken(db,cid,purpose,ttl){const t=token(),now=Math.floor(Date.now()/1000);await db.prepare("INSERT INTO email_tokens(id,customer_id,token_hash,purpose,created_at,expires_at) VALUES(?,?,?,?,?,?)").bind(crypto.randomUUID(),cid,await hash(t),purpose,now,now+ttl).run();return t;}
 async function session(db,cid){const t=token(),now=Math.floor(Date.now()/1000);await db.prepare("INSERT INTO sessions(id,customer_id,token_hash,created_at,expires_at,last_seen_at) VALUES(?,?,?,?,?,?)").bind(crypto.randomUUID(),cid,await hash(t),now,now+SESSION_SECONDS,now).run();return t;}
