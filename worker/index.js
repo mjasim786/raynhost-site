@@ -104,14 +104,18 @@ async function adminApi(req,env,p,m){
   const a=await env.DB.prepare("SELECT id,email,password_hash,full_name,role,status,mfa_secret_enc,mfa_enabled_at FROM admin_users WHERE email=?").bind(em).first();
   if(!a||a.status!=="active"||pw.length>128||!(await verifyPassword(pw,a.password_hash))){await env.DB.prepare("INSERT INTO admin_login_attempts(id,ip_email_hash,attempted_at) VALUES(?,?,?)").bind(crypto.randomUUID(),ip,now).run();return json({error:"Invalid administrator credentials."},401);}
   await env.DB.prepare("DELETE FROM admin_login_attempts WHERE ip_email_hash=?").bind(ip).run();
+  const previousSession=(req.headers.get("Cookie")||"").split(";").map(x=>x.trim()).find(x=>x.startsWith("rh_admin_session="))?.slice(17)||"";
+  const previousChallenge=getAdminChallenge(req);
+  if(previousSession)await env.DB.prepare("UPDATE admin_sessions SET revoked_at=? WHERE token_hash=? AND revoked_at IS NULL").bind(now,await hash(previousSession)).run();
+  if(previousChallenge)await env.DB.prepare("UPDATE admin_mfa_challenges SET consumed_at=? WHERE token_hash=? AND consumed_at IS NULL").bind(now,await hash(previousChallenge)).run();
   await cleanupAdminMfaChallenges(env,now);
-  if(a.mfa_enabled_at){const challenge=token();await env.DB.prepare("INSERT INTO admin_mfa_challenges(id,admin_id,token_hash,created_at,expires_at) VALUES(?,?,?,?,?)").bind(crypto.randomUUID(),a.id,await hash(challenge),now,now+300).run();return json({requires_mfa:true,message:"Enter your authenticator code or a recovery code."},200,{"set-cookie":adminChallengeCookie(challenge,300)});}
+  if(a.mfa_enabled_at){const challenge=token();await env.DB.prepare("INSERT INTO admin_mfa_challenges(id,admin_id,token_hash,created_at,expires_at) VALUES(?,?,?,?,?)").bind(crypto.randomUUID(),a.id,await hash(challenge),now,now+300).run();return jsonWithCookies({requires_mfa:true,message:"Enter your authenticator code or a recovery code."},200,[clearAdminCookie(),adminChallengeCookie(challenge,300)]);}
   const t=token(),expires=now+28800;
   await env.DB.batch([
    env.DB.prepare("INSERT INTO admin_sessions(id,admin_id,token_hash,created_at,expires_at,last_seen_at) VALUES(?,?,?,?,?,?)").bind(crypto.randomUUID(),a.id,await hash(t),now,expires,now),
    env.DB.prepare("INSERT INTO audit_events(id,actor_customer_id,actor_type,event_type,target_type,target_id,metadata_json,created_at) VALUES(?,NULL,'admin','admin.login','admin_user',?,?,?)").bind(crypto.randomUUID(),a.id,JSON.stringify({role:a.role,mfa:false}),now)
   ]);
-  return json({admin:{email:a.email,name:a.full_name,role:a.role}},200,{"set-cookie":adminCookie(t,28800)});
+  return jsonWithCookies({admin:{email:a.email,name:a.full_name,role:a.role}},200,[adminCookie(t,28800),clearAdminChallengeCookie()]);
  }
  if(m==="POST"&&p==="/api/admin/logout"){
   const t=(req.headers.get("Cookie")||"").split(";").map(x=>x.trim()).find(x=>x.startsWith("rh_admin_session="))?.slice(17)||"";
