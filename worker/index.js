@@ -44,6 +44,7 @@ async function totp(secret,at=Date.now()){const counter=Math.floor(at/30000),buf
 async function verifyTotp(secret,code){if(!/^\d{6}$/.test(String(code||"")))return false;const now=Date.now();for(const drift of [-30000,0,30000])if(await totp(secret,now+drift)===String(code))return true;return false;}
 const adminChallengeCookie=(v,age)=>"rh_admin_mfa_challenge="+v+"; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age="+age;
 const clearAdminChallengeCookie=()=>"rh_admin_mfa_challenge=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0";
+async function cleanupAdminMfaChallenges(env,now){return env.DB.prepare("DELETE FROM admin_mfa_challenges WHERE id IN (SELECT id FROM admin_mfa_challenges WHERE consumed_at IS NOT NULL OR expires_at<=? ORDER BY CASE WHEN consumed_at IS NOT NULL THEN 0 ELSE 1 END,created_at ASC LIMIT 100)").bind(now).run();}
 function getAdminChallenge(req){return (req.headers.get("Cookie")||"").split(";").map(x=>x.trim()).find(x=>x.startsWith("rh_admin_mfa_challenge="))?.slice(23)||"";}
 async function adminMe(req,env){const t=(req.headers.get("Cookie")||"").split(";").map(x=>x.trim()).find(x=>x.startsWith("rh_admin_session="))?.slice(17)||"";if(!t)return null;const now=Math.floor(Date.now()/1000),idleCutoff=now-1800,tokenHash=await hash(t);const a=await env.DB.prepare("SELECT s.id AS session_id,s.last_seen_at,a.id,a.email,a.full_name,a.role,a.mfa_enabled_at FROM admin_sessions s JOIN admin_users a ON a.id=s.admin_id WHERE s.token_hash=? AND s.revoked_at IS NULL AND s.expires_at>? AND s.last_seen_at>? AND a.status='active'").bind(tokenHash,now,idleCutoff).first();if(!a)return null;const touched=await env.DB.prepare("UPDATE admin_sessions SET last_seen_at=? WHERE id=? AND token_hash=? AND revoked_at IS NULL AND expires_at>? AND last_seen_at>?").bind(now,a.session_id,tokenHash,now,idleCutoff).run();if(Number(touched.meta?.changes||0)!==1)return null;return {id:a.id,email:a.email,full_name:a.full_name,role:a.role,mfa_enabled_at:a.mfa_enabled_at};}
 const adminCookie=(v,age)=>"rh_admin_session="+v+"; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age="+age;
@@ -74,6 +75,7 @@ async function adminApi(req,env,p,m){
   const a=await env.DB.prepare("SELECT id,email,password_hash,full_name,role,status,mfa_secret_enc,mfa_enabled_at FROM admin_users WHERE email=?").bind(em).first();
   if(!a||a.status!=="active"||pw.length>128||!(await verifyPassword(pw,a.password_hash))){await env.DB.prepare("INSERT INTO admin_login_attempts(id,ip_email_hash,attempted_at) VALUES(?,?,?)").bind(crypto.randomUUID(),ip,now).run();return json({error:"Invalid administrator credentials."},401);}
   await env.DB.prepare("DELETE FROM admin_login_attempts WHERE ip_email_hash=?").bind(ip).run();
+  await cleanupAdminMfaChallenges(env,now);
   if(a.mfa_enabled_at){const challenge=token();await env.DB.prepare("INSERT INTO admin_mfa_challenges(id,admin_id,token_hash,created_at,expires_at) VALUES(?,?,?,?,?)").bind(crypto.randomUUID(),a.id,await hash(challenge),now,now+300).run();return json({requires_mfa:true,message:"Enter your authenticator code or a recovery code."},200,{"set-cookie":adminChallengeCookie(challenge,300)});}
   const t=token(),expires=now+28800;
   await env.DB.batch([
@@ -84,12 +86,15 @@ async function adminApi(req,env,p,m){
  }
  if(m==="POST"&&p==="/api/admin/logout"){
   const t=(req.headers.get("Cookie")||"").split(";").map(x=>x.trim()).find(x=>x.startsWith("rh_admin_session="))?.slice(17)||"";
-  if(t)await env.DB.prepare("UPDATE admin_sessions SET revoked_at=? WHERE token_hash=? AND revoked_at IS NULL").bind(Math.floor(Date.now()/1000),await hash(t)).run();
+  const now=Math.floor(Date.now()/1000),challenge=getAdminChallenge(req);
+  if(t)await env.DB.prepare("UPDATE admin_sessions SET revoked_at=? WHERE token_hash=? AND revoked_at IS NULL").bind(now,await hash(t)).run();
+  if(challenge)await env.DB.prepare("UPDATE admin_mfa_challenges SET consumed_at=? WHERE token_hash=? AND consumed_at IS NULL").bind(now,await hash(challenge)).run();
+  await cleanupAdminMfaChallenges(env,now);
   return jsonWithCookies({message:"Signed out"},200,[clearAdminCookie(),clearAdminChallengeCookie()]);
  }
  if(m==="POST"&&p==="/api/admin/mfa/verify"){
   let d;try{d=await readBody(req)}catch{return json({error:"Invalid request"},400)}
-  const challenge=getAdminChallenge(req),now=Math.floor(Date.now()/1000),ip=await hash("admin-mfa:"+String(req.headers.get("CF-Connecting-IP")||"unknown"));if(!challenge)return json({error:"MFA challenge expired. Sign in again."},401);const attempts=await env.DB.prepare("SELECT COUNT(*) AS n FROM admin_login_attempts WHERE ip_email_hash=? AND attempted_at>?").bind(ip,now-900).first();if(Number(attempts?.n||0)>=5)return json({error:"Too many verification attempts. Try again in 15 minutes."},429);
+  const challenge=getAdminChallenge(req),now=Math.floor(Date.now()/1000),ip=await hash("admin-mfa:"+String(req.headers.get("CF-Connecting-IP")||"unknown"));await cleanupAdminMfaChallenges(env,now);if(!challenge)return json({error:"MFA challenge expired. Sign in again."},401);const attempts=await env.DB.prepare("SELECT COUNT(*) AS n FROM admin_login_attempts WHERE ip_email_hash=? AND attempted_at>?").bind(ip,now-900).first();if(Number(attempts?.n||0)>=5)return json({error:"Too many verification attempts. Try again in 15 minutes."},429);
   const ch=await env.DB.prepare("SELECT c.id,c.admin_id,a.email,a.full_name,a.role,a.mfa_secret_enc FROM admin_mfa_challenges c JOIN admin_users a ON a.id=c.admin_id WHERE c.token_hash=? AND c.consumed_at IS NULL AND c.expires_at>? AND a.status='active' AND a.mfa_enabled_at IS NOT NULL").bind(await hash(challenge),now).first();
   if(!ch)return json({error:"MFA challenge expired. Sign in again."},401);
   let valid=false,usedRecovery=false;
