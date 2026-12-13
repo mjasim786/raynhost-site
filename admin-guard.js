@@ -1,0 +1,1 @@
+(async()=>{try{const response=await fetch("/api/admin/me",{credentials:"same-origin",cache:"no-store"});if(!response.ok){location.replace("/admin.html");return}const data=await response.json();if(!data||!data.admin){location.replace("/admin.html");return}document.documentElement.classList.remove("admin-guard-pending")}catch(error){location.replace("/admin.html")}})();
