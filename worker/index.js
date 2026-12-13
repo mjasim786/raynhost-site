@@ -19,7 +19,7 @@ async function readBody(req,maxBytes=12000){
  const type=String(req.headers.get("Content-Type")||"").split(";")[0].trim().toLowerCase();
  if(type!=="application/json")throw Error("JSON content type required");
  const declared=req.headers.get("Content-Length");
- if(declared!==null&&(!/^\\d+$/.test(declared)||Number(declared)>maxBytes))throw Error("Request body too large or invalid");
+ if(declared!==null&&(!/^[0-9]+$/.test(declared)||Number(declared)>maxBytes))throw Error("Request body too large or invalid");
  if(!req.body)return {};
  const reader=req.body.getReader(),chunks=[];let total=0;
  try{
