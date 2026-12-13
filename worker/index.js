@@ -44,7 +44,7 @@ async function verifyTotp(secret,code){if(!/^\\d{6}$/.test(String(code||"")))ret
 const adminChallengeCookie=(v,age)=>"rh_admin_mfa_challenge="+v+"; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age="+age;
 const clearAdminChallengeCookie=()=>"rh_admin_mfa_challenge=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0";
 function getAdminChallenge(req){return (req.headers.get("Cookie")||"").split(";").map(x=>x.trim()).find(x=>x.startsWith("rh_admin_mfa_challenge="))?.slice(23)||"";}
-async function adminMe(req,env){const t=(req.headers.get("Cookie")||"").split(";").map(x=>x.trim()).find(x=>x.startsWith("rh_admin_session="))?.slice(17)||"";if(!t)return null;return env.DB.prepare("SELECT a.id,a.email,a.full_name,a.role FROM admin_sessions s JOIN admin_users a ON a.id=s.admin_id WHERE s.token_hash=? AND s.revoked_at IS NULL AND s.expires_at>? AND a.status='active'").bind(await hash(t),Math.floor(Date.now()/1000)).first();}
+async function adminMe(req,env){const t=(req.headers.get("Cookie")||"").split(";").map(x=>x.trim()).find(x=>x.startsWith("rh_admin_session="))?.slice(17)||"";if(!t)return null;return env.DB.prepare("SELECT a.id,a.email,a.full_name,a.role,a.mfa_enabled_at FROM admin_sessions s JOIN admin_users a ON a.id=s.admin_id WHERE s.token_hash=? AND s.revoked_at IS NULL AND s.expires_at>? AND a.status='active'").bind(await hash(t),Math.floor(Date.now()/1000)).first();}
 const adminCookie=(v,age)=>"rh_admin_session="+v+"; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age="+age;
 const clearAdminCookie=()=>"rh_admin_session=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0";
  if(p.startsWith("/api/admin/"))return await adminApi(req,env,p,m);
@@ -100,7 +100,7 @@ async function adminApi(req,env,p,m){
    env.DB.prepare("INSERT INTO admin_sessions(id,admin_id,token_hash,created_at,expires_at,last_seen_at) VALUES(?,?,?,?,?,?)").bind(crypto.randomUUID(),ch.admin_id,await hash(t),now,now+28800,now),
    env.DB.prepare("INSERT INTO audit_events(id,actor_customer_id,actor_type,event_type,target_type,target_id,metadata_json,created_at) VALUES(?,NULL,'admin',?,'admin_user',?,?,?)").bind(crypto.randomUUID(),usedRecovery?"admin.login.recovery_code":"admin.login.mfa",ch.admin_id,JSON.stringify({mfa:true}),now)
   ]);
-  return json({message:"MFA verified.",admin:{email:ch.email,name:ch.full_name,role:ch.role}},200,{"set-cookie":adminCookie(t,28800)+", "+clearAdminChallengeCookie()});
+  return json({message:"MFA verified.",admin:{email:ch.email,name:ch.full_name,role:ch.role}},200,{"set-cookie":adminCookie(t,28800)});
  }
  const a=await adminMe(req,env);if(!a)return json({error:"Administrator sign-in required."},401);
  if(m==="GET"&&p==="/api/admin/mfa/status")return json({enabled:!!a.mfa_enabled_at});
@@ -118,7 +118,7 @@ async function adminApi(req,env,p,m){
   const row=await env.DB.prepare("SELECT mfa_secret_enc FROM admin_users WHERE id=?").bind(a.id).first();if(!row?.mfa_secret_enc)return json({error:"Start MFA setup first."},400);
   if(!await verifyTotp(await decryptMfaSecret(env,row.mfa_secret_enc),d.code))return json({error:"Code not valid. Check your authenticator app and try again."},400);
   const codes=Array.from({length:10},()=>hex(bytes(5)).toUpperCase().match(/.{1,5}/g).join("-")),now=Math.floor(Date.now()/1000);
-  const statements=[env.DB.prepare("UPDATE admin_users SET mfa_enabled_at=?,updated_at=? WHERE id=? AND mfa_enabled_at IS NULL").bind(now,now,a.id),...codes.map(c=>env.DB.prepare("INSERT INTO admin_recovery_codes(id,admin_id,code_hash,created_at) VALUES(?,?,?,?)").bind(crypto.randomUUID(),a.id,hash(c),now)),env.DB.prepare("INSERT INTO audit_events(id,actor_customer_id,actor_type,event_type,target_type,target_id,metadata_json,created_at) VALUES(?,NULL,'admin','admin.mfa.enabled','admin_user',?,?,?)").bind(crypto.randomUUID(),a.id,JSON.stringify({recovery_codes:codes.length}),now)];
+  const recoveryStatements=[];for(const c of codes)recoveryStatements.push(env.DB.prepare("INSERT INTO admin_recovery_codes(id,admin_id,code_hash,created_at) VALUES(?,?,?,?)").bind(crypto.randomUUID(),a.id,await hash(c),now));const statements=[env.DB.prepare("UPDATE admin_users SET mfa_enabled_at=?,updated_at=? WHERE id=? AND mfa_enabled_at IS NULL").bind(now,now,a.id),...recoveryStatements,env.DB.prepare("INSERT INTO audit_events(id,actor_customer_id,actor_type,event_type,target_type,target_id,metadata_json,created_at) VALUES(?,NULL,'admin','admin.mfa.enabled','admin_user',?,?,?)").bind(crypto.randomUUID(),a.id,JSON.stringify({recovery_codes:codes.length}),now)];
   await env.DB.batch(statements);return json({message:"MFA enabled. Save each recovery code now; they are shown only once.",recovery_codes:codes});
  }
 
