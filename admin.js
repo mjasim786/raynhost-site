@@ -19,3 +19,17 @@ $("#refresh-audit")?.addEventListener("click",loadAudit);
 async function loadMfaStatus(){try{const d=await call("mfa/status");$("#mfa-status").textContent=d.enabled?"MFA is enabled for this administrator account.":"MFA is not enabled yet.";$("#mfa-start").hidden=d.enabled;$("#mfa-secret-area").hidden=true;$("#mfa-qr")?.replaceChildren()}catch(e){say(e.message,true)}}
 $("#mfa-start")?.addEventListener("click",async()=>{const b=$("#mfa-start");b.disabled=true;try{const d=await call("mfa/setup",{}); $("#mfa-secret").textContent=d.secret;const qr=$("#mfa-qr");qr.replaceChildren();if(typeof QRCode!=="undefined"&&d.otpauth_uri){new QRCode(qr,{text:d.otpauth_uri,width:220,height:220,colorDark:"#000000",colorLight:"#ffffff",correctLevel:QRCode.CorrectLevel.M});}else{say("QR generator could not load. Reload this page and try again; the manual setup key remains available.",true)}$("#mfa-secret-area").hidden=false;if(typeof QRCode!=="undefined")say("Scan the QR code with your authenticator app, then enter its current six-digit code.")}catch(e){say(e.message,true)}finally{b.disabled=false}});
 $("#mfa-enable")?.addEventListener("click",async()=>{const b=$("#mfa-enable");b.disabled=true;try{const d=await call("mfa/enable",{code:$("#mfa-code").value.trim()});$("#mfa-recovery-codes").textContent=d.recovery_codes.join("\\n");$("#mfa-recovery-area").hidden=false;$("#mfa-secret-area").hidden=true;$("#mfa-start").hidden=true;$("#mfa-status").textContent=d.message;say("MFA enabled. Save your recovery codes now.")}catch(e){say(e.message,true)}finally{b.disabled=false}});
+
+if(location.pathname==="/admin-dashboard.html"){
+ let lastAdminActivity=Date.now();
+ let lastAdminHeartbeat=Date.now();
+ const markAdminActivity=()=>{lastAdminActivity=Date.now()};
+ ["pointerdown","keydown","touchstart","scroll"].forEach(type=>document.addEventListener(type,markAdminActivity,{passive:true}));
+ setInterval(async()=>{
+  if(Date.now()-lastAdminActivity>=30*60*1000){location.replace("/admin.html");return}
+  if(Date.now()-lastAdminActivity<5*60*1000&&Date.now()-lastAdminHeartbeat>=5*60*1000){
+   lastAdminHeartbeat=Date.now();
+   try{await call("me")}catch(e){location.replace("/admin.html")}
+  }
+ },30*1000);
+}
