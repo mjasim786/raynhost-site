@@ -1,6 +1,7 @@
 const SESSION_SECONDS=604800, VERIFY_SECONDS=86400, RESET_SECONDS=3600, PBKDF2_ITERATIONS=100000;
 const enc=new TextEncoder();
 const json=(data,status=200,headers={})=>new Response(JSON.stringify(data),{status,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store",...headers}});
+const jsonWithCookies=(data,status,cookies)=>{const headers=new Headers({"content-type":"application/json; charset=utf-8","cache-control":"no-store"});for(const value of cookies)headers.append("set-cookie",value);return new Response(JSON.stringify(data),{status,headers});};
 const bytes=n=>{const a=new Uint8Array(n);crypto.getRandomValues(a);return a;};
 const hex=a=>[...new Uint8Array(a)].map(x=>x.toString(16).padStart(2,"0")).join("");
 const token=()=>hex(bytes(32));
@@ -84,7 +85,7 @@ async function adminApi(req,env,p,m){
  if(m==="POST"&&p==="/api/admin/logout"){
   const t=(req.headers.get("Cookie")||"").split(";").map(x=>x.trim()).find(x=>x.startsWith("rh_admin_session="))?.slice(17)||"";
   if(t)await env.DB.prepare("UPDATE admin_sessions SET revoked_at=? WHERE token_hash=? AND revoked_at IS NULL").bind(Math.floor(Date.now()/1000),await hash(t)).run();
-  return json({message:"Signed out"},200,{"set-cookie":clearAdminCookie()});
+  return jsonWithCookies({message:"Signed out"},200,[clearAdminCookie(),clearAdminChallengeCookie()]);
  }
  if(m==="POST"&&p==="/api/admin/mfa/verify"){
   let d;try{d=await readBody(req)}catch{return json({error:"Invalid request"},400)}
@@ -100,7 +101,7 @@ async function adminApi(req,env,p,m){
    env.DB.prepare("INSERT INTO admin_sessions(id,admin_id,token_hash,created_at,expires_at,last_seen_at) VALUES(?,?,?,?,?,?)").bind(crypto.randomUUID(),ch.admin_id,await hash(t),now,now+28800,now),
    env.DB.prepare("INSERT INTO audit_events(id,actor_customer_id,actor_type,event_type,target_type,target_id,metadata_json,created_at) VALUES(?,NULL,'admin',?,'admin_user',?,?,?)").bind(crypto.randomUUID(),usedRecovery?"admin.login.recovery_code":"admin.login.mfa",ch.admin_id,JSON.stringify({mfa:true}),now)
   ]);
-  return json({message:"MFA verified.",admin:{email:ch.email,name:ch.full_name,role:ch.role}},200,{"set-cookie":adminCookie(t,28800)});
+  return jsonWithCookies({message:"MFA verified.",admin:{email:ch.email,name:ch.full_name,role:ch.role}},200,[adminCookie(t,28800),clearAdminChallengeCookie()]);
  }
  const a=await adminMe(req,env);if(!a)return json({error:"Administrator sign-in required."},401);
  if(m==="GET"&&p==="/api/admin/mfa/status")return json({enabled:!!a.mfa_enabled_at});
