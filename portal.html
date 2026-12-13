@@ -46,6 +46,19 @@
     <div class="section-heading"><div><h2>Your orders</h2><p>Track requests submitted from this account.</p></div></div>
     <div id="orders" class="orders-list"><p>Loading your orders…</p></div>
   </section>
+  <section class="dashboard-section">
+    <div class="section-heading"><div><h2>Account security</h2><p>Change your password. For your protection, this will sign out all active sessions.</p></div></div>
+    <form id="password-form" class="order-form">
+      <label for="current-password">Current password</label>
+      <input id="current-password" name="current_password" type="password" autocomplete="current-password" maxlength="128" required>
+      <label for="new-password">New password</label>
+      <input id="new-password" name="new_password" type="password" autocomplete="new-password" minlength="12" maxlength="128" required>
+      <label for="confirm-password">Confirm new password</label>
+      <input id="confirm-password" name="confirm_password" type="password" autocomplete="new-password" minlength="12" maxlength="128" required>
+      <button id="change-password" type="submit">Change password</button>
+      <p class="small">Use at least 12 characters. You will need to sign in again after changing it.</p>
+    </form>
+  </section>
   <footer class="dashboard-footer"><a href="/">Back to RaynHost</a></footer>
 </main>
 <script src="/portal.js" defer></script>
