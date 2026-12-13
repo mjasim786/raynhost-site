@@ -146,3 +146,18 @@ CREATE TABLE IF NOT EXISTS audit_events (
 
 CREATE INDEX IF NOT EXISTS idx_audit_events_created
   ON audit_events(created_at);
+
+-- Customer-facing abuse protection. Scope identifiers are SHA-256 hashes;
+-- raw IP addresses and email addresses are never stored in this table.
+CREATE TABLE IF NOT EXISTS customer_rate_limits (
+  id TEXT PRIMARY KEY,
+  action TEXT NOT NULL
+    CHECK (action IN ('register', 'forgot_password', 'reset_password')),
+  scope_hash TEXT NOT NULL,
+  attempted_at INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_customer_rate_limits_scope_window
+  ON customer_rate_limits(action, scope_hash, attempted_at);
+CREATE INDEX IF NOT EXISTS idx_customer_rate_limits_cleanup
+  ON customer_rate_limits(attempted_at);
