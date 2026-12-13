@@ -33,6 +33,17 @@ if(m==="GET"&&p==="/api/orders"){const customer=await me(req,env);if(!customer)r
 if(m==="POST"&&p==="/api/orders"){const customer=await me(req,env);if(!customer)return json({error:"Please sign in to place an order."},401);let d;try{d=await readBody(req)}catch{return json({error:"Invalid request"},400)}const plans={starter:{name:"Starter Local",monthly:900},business:{name:"Business WordPress",monthly:1900},managed:{name:"Managed Care + Hosting",monthly:3900}};const plan=plans[String(d.plan_id||"")],cycle=String(d.billing_cycle||""),domain=String(d.domain_name||"").trim().toLowerCase(),notes=String(d.customer_notes||"").trim(),migration=d.migration_required===true||d.migration_required===1;if(!plan||!["monthly","annual"].includes(cycle)||domain.length>253|| (domain&&!/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(domain))||notes.length>1000)return json({error:"Please check your plan and order details."},400);const amount=plan.monthly*(cycle==="annual"?10:1),now=Math.floor(Date.now()/1000),id=crypto.randomUUID();await env.DB.batch([env.DB.prepare("INSERT INTO hosting_orders(id,customer_id,service_type,plan_id,plan_name_snapshot,billing_cycle,amount_minor,currency,domain_name,migration_required,status,customer_notes,created_at,updated_at) VALUES(?,?,'wordpress_hosting',?,?,?,?,?,?,?,?,?,?,?)").bind(id,customer.id,String(d.plan_id),plan.name,cycle,amount,"USD",domain||null,migration?1:0,"pending",notes||null,now,now),env.DB.prepare("INSERT INTO audit_events(id,actor_customer_id,actor_type,event_type,target_type,target_id,metadata_json,created_at) VALUES(?,?,'customer','hosting_order.created','hosting_order',?,?,?)").bind(crypto.randomUUID(),customer.id,id,JSON.stringify({plan_id:d.plan_id,billing_cycle:cycle}),now)]);return json({message:"Your WordPress Hosting order has been received. Our team will review it and contact you with the next steps.",order:{id,plan_id:d.plan_id,plan_name:plan.name,billing_cycle:cycle,amount_minor:amount,currency:"USD",status:"pending",created_at:now}},201);}
 
 
+function base32Encode(data){const chars="ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";let bits=0,value=0,out="";for(const b of data){value=(value<<8)|b;bits+=8;while(bits>=5){out+=chars[(value>>>(bits-5))&31];bits-=5;}}if(bits)out+=chars[(value<<(5-bits))&31];return out;}
+function base32Decode(input){const chars="ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";let bits=0,value=0,out=[];for(const c of input.replace(/=+$/,"").toUpperCase()){const n=chars.indexOf(c);if(n<0)throw Error("Invalid authenticator secret");value=(value<<5)|n;bits+=5;if(bits>=8){out.push((value>>>(bits-8))&255);bits-=8;}}return new Uint8Array(out);}
+function base64Bytes(s){const raw=atob(s);return Uint8Array.from(raw,c=>c.charCodeAt(0));}
+async function mfaAesKey(env){if(!env.ADMIN_MFA_ENCRYPTION_KEY)throw Error("Admin MFA encryption key is not configured");const raw=base64Bytes(env.ADMIN_MFA_ENCRYPTION_KEY);if(raw.length!==32)throw Error("Admin MFA encryption key must be 32 bytes");return crypto.subtle.importKey("raw",raw,"AES-GCM",false,["encrypt","decrypt"]);}
+async function encryptMfaSecret(env,secret){const key=await mfaAesKey(env),iv=bytes(12),data=await crypto.subtle.encrypt({name:"AES-GCM",iv},key,enc.encode(secret));return hex(iv)+"."+btoa(String.fromCharCode(...new Uint8Array(data)));}
+async function decryptMfaSecret(env,value){const [ivHex,cipher]=String(value||"").split(".");const iv=Uint8Array.from(ivHex.match(/../g)||[],x=>parseInt(x,16));const key=await mfaAesKey(env);const plain=await crypto.subtle.decrypt({name:"AES-GCM",iv},key,base64Bytes(cipher));return new TextDecoder().decode(plain);}
+async function totp(secret,at=Date.now()){const counter=Math.floor(at/30000),buf=new ArrayBuffer(8),view=new DataView(buf);view.setUint32(4,counter);const key=await crypto.subtle.importKey("raw",base32Decode(secret),{name:"HMAC",hash:"SHA-1"},false,["sign"]);const mac=new Uint8Array(await crypto.subtle.sign("HMAC",key,buf)),offset=mac[mac.length-1]&15;const n=((mac[offset]&127)<<24)|(mac[offset+1]<<16)|(mac[offset+2]<<8)|mac[offset+3];return String(n%1000000).padStart(6,"0");}
+async function verifyTotp(secret,code){if(!/^\\d{6}$/.test(String(code||"")))return false;const now=Date.now();for(const drift of [-30000,0,30000])if(await totp(secret,now+drift)===String(code))return true;return false;}
+const adminChallengeCookie=(v,age)=>"rh_admin_mfa_challenge="+v+"; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age="+age;
+const clearAdminChallengeCookie=()=>"rh_admin_mfa_challenge=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0";
+function getAdminChallenge(req){return (req.headers.get("Cookie")||"").split(";").map(x=>x.trim()).find(x=>x.startsWith("rh_admin_mfa_challenge="))?.slice(23)||"";}
 async function adminMe(req,env){const t=(req.headers.get("Cookie")||"").split(";").map(x=>x.trim()).find(x=>x.startsWith("rh_admin_session="))?.slice(17)||"";if(!t)return null;return env.DB.prepare("SELECT a.id,a.email,a.full_name,a.role FROM admin_sessions s JOIN admin_users a ON a.id=s.admin_id WHERE s.token_hash=? AND s.revoked_at IS NULL AND s.expires_at>? AND a.status='active'").bind(await hash(t),Math.floor(Date.now()/1000)).first();}
 const adminCookie=(v,age)=>"rh_admin_session="+v+"; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age="+age;
 const clearAdminCookie=()=>"rh_admin_session=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0";
@@ -59,13 +70,14 @@ async function adminApi(req,env,p,m){
   const em=email(d.email),pw=String(d.password||""),ip=await hash(String(req.headers.get("CF-Connecting-IP")||"unknown")),now=Math.floor(Date.now()/1000);
   const recent=await env.DB.prepare("SELECT COUNT(*) AS n FROM admin_login_attempts WHERE ip_email_hash=? AND attempted_at>?").bind(ip,now-900).first();
   if(Number(recent?.n||0)>=5)return json({error:"Too many sign-in attempts. Try again in 15 minutes."},429);
-  const a=await env.DB.prepare("SELECT id,email,password_hash,full_name,role,status FROM admin_users WHERE email=?").bind(em).first();
+  const a=await env.DB.prepare("SELECT id,email,password_hash,full_name,role,status,mfa_secret_enc,mfa_enabled_at FROM admin_users WHERE email=?").bind(em).first();
   if(!a||a.status!=="active"||pw.length>128||!(await verifyPassword(pw,a.password_hash))){await env.DB.prepare("INSERT INTO admin_login_attempts(id,ip_email_hash,attempted_at) VALUES(?,?,?)").bind(crypto.randomUUID(),ip,now).run();return json({error:"Invalid administrator credentials."},401);}
+  await env.DB.prepare("DELETE FROM admin_login_attempts WHERE ip_email_hash=?").bind(ip).run();
+  if(a.mfa_enabled_at){const challenge=token();await env.DB.prepare("INSERT INTO admin_mfa_challenges(id,admin_id,token_hash,created_at,expires_at) VALUES(?,?,?,?,?)").bind(crypto.randomUUID(),a.id,await hash(challenge),now,now+300).run();return json({requires_mfa:true,message:"Enter your authenticator code or a recovery code."},200,{"set-cookie":adminChallengeCookie(challenge,300)});}
   const t=token(),expires=now+28800;
   await env.DB.batch([
    env.DB.prepare("INSERT INTO admin_sessions(id,admin_id,token_hash,created_at,expires_at,last_seen_at) VALUES(?,?,?,?,?,?)").bind(crypto.randomUUID(),a.id,await hash(t),now,expires,now),
-   env.DB.prepare("DELETE FROM admin_login_attempts WHERE ip_email_hash=?").bind(ip),
-   env.DB.prepare("INSERT INTO audit_events(id,actor_customer_id,actor_type,event_type,target_type,target_id,metadata_json,created_at) VALUES(?,NULL,'admin','admin.login','admin_user',?,?,?)").bind(crypto.randomUUID(),a.id,JSON.stringify({role:a.role}),now)
+   env.DB.prepare("INSERT INTO audit_events(id,actor_customer_id,actor_type,event_type,target_type,target_id,metadata_json,created_at) VALUES(?,NULL,'admin','admin.login','admin_user',?,?,?)").bind(crypto.randomUUID(),a.id,JSON.stringify({role:a.role,mfa:false}),now)
   ]);
   return json({admin:{email:a.email,name:a.full_name,role:a.role}},200,{"set-cookie":adminCookie(t,28800)});
  }
@@ -74,7 +86,42 @@ async function adminApi(req,env,p,m){
   if(t)await env.DB.prepare("UPDATE admin_sessions SET revoked_at=? WHERE token_hash=? AND revoked_at IS NULL").bind(Math.floor(Date.now()/1000),await hash(t)).run();
   return json({message:"Signed out"},200,{"set-cookie":clearAdminCookie()});
  }
+ if(m==="POST"&&p==="/api/admin/mfa/verify"){
+  let d;try{d=await readBody(req)}catch{return json({error:"Invalid request"},400)}
+  const challenge=getAdminChallenge(req),now=Math.floor(Date.now()/1000);if(!challenge)return json({error:"MFA challenge expired. Sign in again."},401);
+  const ch=await env.DB.prepare("SELECT c.id,c.admin_id,a.email,a.full_name,a.role,a.mfa_secret_enc FROM admin_mfa_challenges c JOIN admin_users a ON a.id=c.admin_id WHERE c.token_hash=? AND c.consumed_at IS NULL AND c.expires_at>? AND a.status='active' AND a.mfa_enabled_at IS NOT NULL").bind(await hash(challenge),now).first();
+  if(!ch)return json({error:"MFA challenge expired. Sign in again."},401);
+  let valid=false,usedRecovery=false;
+  if(typeof d.code==="string"&&/^\\d{6}$/.test(d.code)){valid=await verifyTotp(await decryptMfaSecret(env,ch.mfa_secret_enc),d.code);}
+  if(!valid&&typeof d.recovery_code==="string"){const rh=await hash(d.recovery_code.trim().toUpperCase());const rec=await env.DB.prepare("SELECT id FROM admin_recovery_codes WHERE admin_id=? AND code_hash=? AND used_at IS NULL").bind(ch.admin_id,rh).first();if(rec){const upd=await env.DB.prepare("UPDATE admin_recovery_codes SET used_at=? WHERE id=? AND used_at IS NULL").bind(now,rec.id).run();valid=Number(upd.meta?.changes||0)===1;usedRecovery=valid;}}
+  if(!valid)return json({error:"Invalid authenticator or recovery code."},401);
+  await env.DB.prepare("UPDATE admin_mfa_challenges SET consumed_at=? WHERE id=? AND consumed_at IS NULL").bind(now,ch.id).run();
+  const t=token();await env.DB.batch([
+   env.DB.prepare("INSERT INTO admin_sessions(id,admin_id,token_hash,created_at,expires_at,last_seen_at) VALUES(?,?,?,?,?,?)").bind(crypto.randomUUID(),ch.admin_id,await hash(t),now,now+28800,now),
+   env.DB.prepare("INSERT INTO audit_events(id,actor_customer_id,actor_type,event_type,target_type,target_id,metadata_json,created_at) VALUES(?,NULL,'admin',?,'admin_user',?,?,?)").bind(crypto.randomUUID(),usedRecovery?"admin.login.recovery_code":"admin.login.mfa",ch.admin_id,JSON.stringify({mfa:true}),now)
+  ]);
+  return json({message:"MFA verified.",admin:{email:ch.email,name:ch.full_name,role:ch.role}},200,{"set-cookie":adminCookie(t,28800)+", "+clearAdminChallengeCookie()});
+ }
  const a=await adminMe(req,env);if(!a)return json({error:"Administrator sign-in required."},401);
+ if(m==="GET"&&p==="/api/admin/mfa/status")return json({enabled:!!a.mfa_enabled_at});
+ if(m==="POST"&&p==="/api/admin/mfa/setup"){
+  if(a.mfa_enabled_at)return json({error:"MFA is already enabled."},409);
+  const secret=base32Encode(bytes(20)),encrypted=await encryptMfaSecret(env,secret),now=Math.floor(Date.now()/1000);
+  await env.DB.prepare("UPDATE admin_users SET mfa_secret_enc=?,updated_at=? WHERE id=? AND mfa_enabled_at IS NULL").bind(encrypted,now,a.id).run();
+  const uri="otpauth://totp/"+encodeURIComponent("RaynHost:"+a.email)+"?secret="+secret+"&issuer=RaynHost&algorithm=SHA1&digits=6&period=30";
+  await env.DB.prepare("INSERT INTO audit_events(id,actor_customer_id,actor_type,event_type,target_type,target_id,metadata_json,created_at) VALUES(?,NULL,'admin','admin.mfa.setup_started','admin_user',?,?,?)").bind(crypto.randomUUID(),a.id,"{}",now).run();
+  return json({secret,otpauth_uri:uri,message:"Add this account to your authenticator app, then verify a current six-digit code."});
+ }
+ if(m==="POST"&&p==="/api/admin/mfa/enable"){
+  let d;try{d=await readBody(req)}catch{return json({error:"Invalid request"},400)}
+  if(a.mfa_enabled_at)return json({error:"MFA is already enabled."},409);
+  const row=await env.DB.prepare("SELECT mfa_secret_enc FROM admin_users WHERE id=?").bind(a.id).first();if(!row?.mfa_secret_enc)return json({error:"Start MFA setup first."},400);
+  if(!await verifyTotp(await decryptMfaSecret(env,row.mfa_secret_enc),d.code))return json({error:"Code not valid. Check your authenticator app and try again."},400);
+  const codes=Array.from({length:10},()=>hex(bytes(5)).toUpperCase().match(/.{1,5}/g).join("-")),now=Math.floor(Date.now()/1000);
+  const statements=[env.DB.prepare("UPDATE admin_users SET mfa_enabled_at=?,updated_at=? WHERE id=? AND mfa_enabled_at IS NULL").bind(now,now,a.id),...codes.map(c=>env.DB.prepare("INSERT INTO admin_recovery_codes(id,admin_id,code_hash,created_at) VALUES(?,?,?,?)").bind(crypto.randomUUID(),a.id,hash(c),now)),env.DB.prepare("INSERT INTO audit_events(id,actor_customer_id,actor_type,event_type,target_type,target_id,metadata_json,created_at) VALUES(?,NULL,'admin','admin.mfa.enabled','admin_user',?,?,?)").bind(crypto.randomUUID(),a.id,JSON.stringify({recovery_codes:codes.length}),now)];
+  await env.DB.batch(statements);return json({message:"MFA enabled. Save each recovery code now; they are shown only once.",recovery_codes:codes});
+ }
+
  if(m==="GET"&&p==="/api/admin/me")return json({admin:a});
  if(m==="GET"&&p==="/api/admin/orders"){const rows=await env.DB.prepare("SELECT o.id,o.plan_id,o.plan_name_snapshot,o.billing_cycle,o.amount_minor,o.currency,o.domain_name,o.migration_required,o.status,o.customer_notes,o.created_at,o.updated_at,c.email AS customer_email,c.full_name AS customer_name FROM hosting_orders o JOIN customers c ON c.id=o.customer_id ORDER BY o.created_at DESC LIMIT 200").all();return json({orders:rows.results||[]});}
  if(m==="GET"&&p==="/api/admin/customers"){const rows=await env.DB.prepare("SELECT id,email,full_name,status,email_verified_at,created_at,last_login_at FROM customers ORDER BY created_at DESC LIMIT 200").all();return json({customers:rows.results||[]});}
