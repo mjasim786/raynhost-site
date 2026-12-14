@@ -19,6 +19,7 @@ async function loadTrialStatus(){
   const locked=["pending_authorization","authorized","trialing","active"].includes(e.status);
   const pendingFields=form.querySelectorAll(":scope > label, :scope > select, :scope > button, :scope > p.small:not(#trial-status)");
   pendingFields.forEach(node=>node.hidden=e.status==="pending_authorization");
+  status.classList.toggle("trial-pending-highlight",e.status==="pending_authorization");
   if(locked){
    const label=e.status==="pending_authorization"?"Reservation pending":e.status==="trialing"?"Trial active":"Offer already in progress";
    setFormState(true,label);
@@ -28,7 +29,7 @@ async function loadTrialStatus(){
   }
   const amount=money(e.amount_minor,e.currency);
   if(e.status==="pending_authorization"){
-   status.textContent="Your reservation is pending and we will update you shortly.";
+   status.textContent="Your reservation "+String(e.id||"").slice(0,8).toUpperCase()+" is pending and we will update you shortly.";
   }else if(e.status==="trialing"){
    status.textContent="Your 14-day trial is active until "+new Date(e.trial_ends_at*1000).toLocaleString()+". Selected billing: "+amount+" / "+e.billing_cycle+".";
   }else if(e.status==="expired"||e.status==="cancelled"){
