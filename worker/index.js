@@ -94,7 +94,7 @@ if(m==="POST"&&p==="/api/trials/enroll"){
  }
  const slot=await env.DB.prepare("UPDATE trial_offer_slots SET claimed_by_customer_id=?,claimed_at=? WHERE slot_number=(SELECT slot_number FROM trial_offer_slots WHERE claimed_by_customer_id IS NULL ORDER BY slot_number LIMIT 1) AND claimed_by_customer_id IS NULL RETURNING slot_number").bind(customer.id,now).first();
  if(!slot)return json({error:"All 25 launch-trial places have been reserved. The offer is no longer available."},409);
- const id=existing.id,expires=now+1800;
+ const id=existing?.id||crypto.randomUUID(),expires=now+1800;
  try{
   if(existing){
    await env.DB.prepare("UPDATE trial_enrollments SET slot_number=?,billing_cycle=?,amount_minor=?,provider='cashfree',status='pending_authorization',consent_version=?,consent_text_hash=?,consented_at=?,authorization_expires_at=?,trial_starts_at=NULL,trial_ends_at=NULL,next_billing_at=NULL,cancelled_at=NULL,updated_at=? WHERE customer_id=? AND status IN ('expired','cancelled')").bind(slot.slot_number,cycle,amount,consentVersion,consentHash,now,expires,now,customer.id).run();
