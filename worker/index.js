@@ -45,18 +45,15 @@ async function emailToken(db,cid,purpose,ttl){const t=token(),now=Math.floor(Dat
 async function session(db,cid,expectedPasswordHash){const t=token(),now=Math.floor(Date.now()/1000),tokenHash=await hash(t);const inserted=await db.prepare("INSERT INTO sessions(id,customer_id,token_hash,created_at,expires_at,last_seen_at) SELECT ?,?,?,?,?,? WHERE EXISTS (SELECT 1 FROM customers WHERE id=? AND password_hash=? AND status='active' AND email_verified_at IS NOT NULL) RETURNING id").bind(crypto.randomUUID(),cid,tokenHash,now,now+SESSION_SECONDS,now,cid,expectedPasswordHash).first();return inserted?t:null;}
 async function me(req,env){const t=getCookie(req);if(!t)return null;const now=Math.floor(Date.now()/1000),tokenHash=await hash(t);const s=await env.DB.prepare("SELECT s.id AS session_id,s.last_seen_at,s.expires_at,c.id,c.email,c.full_name FROM sessions s JOIN customers c ON c.id=s.customer_id WHERE s.token_hash=? AND s.revoked_at IS NULL AND c.status='active' AND c.email_verified_at IS NOT NULL").bind(tokenHash).first();if(!s)return null;if(s.expires_at<=now||s.last_seen_at<=now-CUSTOMER_IDLE_SECONDS){await env.DB.prepare("UPDATE sessions SET revoked_at=? WHERE id=? AND revoked_at IS NULL").bind(now,s.session_id).run();return null;}const touched=await env.DB.prepare("UPDATE sessions SET last_seen_at=? WHERE id=? AND token_hash=? AND revoked_at IS NULL AND expires_at>? AND last_seen_at>? AND EXISTS (SELECT 1 FROM customers c WHERE c.id=sessions.customer_id AND c.status='active' AND c.email_verified_at IS NOT NULL)").bind(now,s.session_id,tokenHash,now,now-CUSTOMER_IDLE_SECONDS).run();if(Number(touched.meta?.changes||0)!==1)return null;return {id:s.id,email:s.email,full_name:s.full_name,session_id:s.session_id};}
 async function authorizeAdminDashboard(req,env){const t=(req.headers.get("Cookie")||"").split(";").map(x=>x.trim()).find(x=>x.startsWith("rh_admin_session="))?.slice(17)||"";if(!t)return null;const now=Math.floor(Date.now()/1000),idleCutoff=now-1800,tokenHash=await hash(t);const a=await env.DB.prepare("SELECT s.id AS session_id,a.id FROM admin_sessions s JOIN admin_users a ON a.id=s.admin_id WHERE s.token_hash=? AND s.revoked_at IS NULL AND s.expires_at>? AND s.last_seen_at>? AND a.status='active'").bind(tokenHash,now,idleCutoff).first();if(!a)return null;const touched=await env.DB.prepare("UPDATE admin_sessions SET last_seen_at=? WHERE id=? AND token_hash=? AND revoked_at IS NULL AND expires_at>? AND last_seen_at>?").bind(now,a.session_id,tokenHash,now,idleCutoff).run();if(Number(touched.meta?.changes||0)!==1)return null;return {id:a.id};}
-function pdfSafe(value){return String(value??"").normalize("NFKD").replace(/[\\u0300-\\u036f]/g,"").replace(/[^\\x20-\\x7E]/g,"?").replace(/([\\\\()])/g,"\\\\$1");}
+function pdfSafe(value){return String(value??"").normalize("NFKD").replace(/[\u0300-\u036f]/g,"").replace(/[^\x20-\x7E]/g,"?").replace(/\\/g,"\\\\").replace(/\(/g,"\\(").replace(/\)/g,"\\)");}
 function invoicePdf(invoice){
  const lines=[
-  ["RAYNHOST",34,790,20],
-  ["INVOICE",420,790,18],
+  ["RAYNHOST",34,790,20],["INVOICE",420,790,18],
   ["Invoice number: "+invoice.invoice_number,40,748,11],
   ["Status: "+String(invoice.status||"issued").toUpperCase(),40,728,10],
   ["Issue date: "+new Date(invoice.issued_at*1000).toISOString().slice(0,10),40,710,10],
-  ["BILL TO",40,666,12],
-  [invoice.billing_name,40,644,11],
-  [invoice.billing_email,40,626,10],
-  [invoice.country_code,40,608,10]
+  ["BILL TO",40,666,12],[invoice.billing_name,40,644,11],
+  [invoice.billing_email,40,626,10],[invoice.country_code,40,608,10]
  ];
  let y=590;
  for(const value of [invoice.address_line1,invoice.address_line2,invoice.city,invoice.state_region,invoice.postal_code].filter(Boolean)){lines.push([value,40,y,10]);y-=16;}
@@ -68,13 +65,13 @@ function invoicePdf(invoice){
   "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
   "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>",
   "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
-  "<< /Length "+stream.length+" >>\\nstream\\n"+stream+"\\nendstream"
+  "<< /Length "+stream.length+" >>\nstream\n"+stream+"\nendstream"
  ];
- let pdf="%PDF-1.4\\n",offsets=[0];
- for(let i=0;i<objects.length;i++){offsets.push(pdf.length);pdf+=(i+1)+" 0 obj\\n"+objects[i]+"\\nendobj\\n";}
- const xref=pdf.length;pdf+="xref\\n0 "+(objects.length+1)+"\\n0000000000 65535 f \\n";
- for(let i=1;i<offsets.length;i++)pdf+=String(offsets[i]).padStart(10,"0")+" 00000 n \\n";
- pdf+="trailer\\n<< /Size "+(objects.length+1)+" /Root 1 0 R >>\\nstartxref\\n"+xref+"\\n%%EOF";
+ let pdf="%PDF-1.4\n",offsets=[0];
+ for(let i=0;i<objects.length;i++){offsets.push(pdf.length);pdf+=(i+1)+" 0 obj\n"+objects[i]+"\nendobj\n";}
+ const xref=pdf.length;pdf+="xref\n0 "+(objects.length+1)+"\n0000000000 65535 f \n";
+ for(let i=1;i<offsets.length;i++)pdf+=String(offsets[i]).padStart(10,"0")+" 00000 n \n";
+ pdf+="trailer\n<< /Size "+(objects.length+1)+" /Root 1 0 R >>\nstartxref\n"+xref+"\n%%EOF";
  return new TextEncoder().encode(pdf);
 }
 async function api(req,env){const u=new URL(req.url),p=u.pathname,m=req.method;if(m==="GET"&&p==="/api/health")return json({ok:true,service:"raynhost-portal"});if(m==="OPTIONS")return new Response(null,{status:204,headers:{allow:"GET, POST, OPTIONS"}});if(m!=="GET"&&m!=="POST")return json({error:"Method not allowed"},405);if(m==="POST"&&(!req.headers.get("Origin")||req.headers.get("Origin")!==env.APP_ORIGIN))return json({error:"Origin rejected"},403);if(!env.DB)return json({error:"Database unavailable"},503);
