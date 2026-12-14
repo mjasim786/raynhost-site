@@ -89,9 +89,9 @@ window.SITE_CONFIG = {
 
   faqs: [
     {
-      question: "How do I activate my 14-day free WordPress hosting trial?",
+      question: "Who can claim the 14-day free hosting offer?",
       answer:
-        "Create your RaynHost account, then email support@raynhost.com from your registered email address. Our team will confirm your trial setup and help you get started. You can test your WordPress hosting for 14 days before deciding whether to choose a paid plan."
+        "The offer is limited to the first 25 eligible customers and applies only to Starter Local. You may choose monthly billing at $9/month or annual billing at $90/year. A valid payment method and recurring-payment authorization are required before activation. No hosting charge is collected during the 14-day trial. Unless you cancel before the trial ends, the selected amount is charged automatically and the subscription renews on the selected cycle."
     },
     {
       question: "Why don't you include email accounts on the hosting server?",
@@ -101,7 +101,7 @@ window.SITE_CONFIG = {
     {
       question: "What happens after I create my account?",
       answer:
-        "After you create your account, email support@raynhost.com from your registered email address. Our team will confirm your 14-day trial setup and guide you through getting your WordPress site online. Tell us if you need help migrating an existing site."
+        "After account verification, complete the Starter offer enrollment and payment authorization. Trial activation is confirmed after payment authorization and eligibility checks. Our team will guide you through getting your WordPress site online."
     },
     {
       question: "Are there surprise renewal price hikes after year one?",
@@ -121,7 +121,7 @@ window.SITE_CONFIG = {
     {
       question: "What is your refund policy?",
       answer:
-        "Paid hosting plans include a straightforward 30-day money-back guarantee on hosting fees. The free 14-day trial is separate and takes place before you choose a paid plan. If you're not satisfied within the paid-plan refund period, email us to request a refund."
+        "The 30-day money-back guarantee remains available on the first paid hosting purchase. For a trial customer, the 30-day period begins on the date the first post-trial payment is successfully collected. The free 14-day trial itself is not a paid period. Contact support to request a refund within the guarantee period; exclusions in the Terms of Service apply."
     }
   ]
 };
