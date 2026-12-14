@@ -111,8 +111,8 @@
             </div>
             <div class="plan-billing-note">${escapeHtml(billingNote)}</div>
             <ul class="plan-specs">${specsHtml}</ul>
-            <a href="/register.html" class="btn ${plan.featured ? "btn-primary" : "btn-secondary"} btn-full">
-              Start 14-Day Free Trial
+            <a href="/register.html" class="btn ${plan.id === "starter" ? "btn-primary" : "btn-secondary"} btn-full">
+              ${plan.id === "starter" ? "Claim First-25 Free Trial" : "Create Account"}
             </a>
             <div class="plan-foot-note">${escapeHtml(plan.exclusionsNote)}</div>
           </article>
