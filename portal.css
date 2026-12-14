@@ -16,3 +16,6 @@
 
 /* Prominent pending trial reservation confirmation */
 #trial-status.trial-pending-highlight{display:block;margin:22px 0 4px;padding:22px 24px;border:1px solid #a855f7;border-radius:14px;background:linear-gradient(110deg,rgba(217,70,239,.2),rgba(6,182,212,.16));color:#fff;font-size:clamp(20px,3vw,26px);font-weight:800;line-height:1.45;box-shadow:0 0 28px rgba(217,70,239,.16),inset 0 0 22px rgba(6,182,212,.07);text-align:center}
+
+/* Ensure pending-trial fields stay hidden even when component styles set display. */
+#trial-form [hidden]{display:none!important}
