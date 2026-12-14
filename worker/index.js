@@ -134,8 +134,8 @@ async function adminApi(req,env,p,m){
   let d;try{d=await readBody(req)}catch{return json({error:"Invalid request"},400)}
   const em=email(d.email),pw=String(d.password||""),ip=await hash("admin-login:"+String(req.headers.get("CF-Connecting-IP")||"unknown")),now=Math.floor(Date.now()/1000);
   await cleanupAdminLoginAttempts(env,now);
-  const recent=await env.DB.prepare("SELECT COUNT(*) AS n FROM admin_login_attempts WHERE ip_email_hash=? AND attempted_at>?").bind(ip,now-900).first();
-  if(Number(recent?.n||0)>=5)return json({error:"Too many sign-in attempts. Try again in 15 minutes."},429);
+  const recent=await env.DB.prepare("SELECT COUNT(*) AS n FROM admin_login_attempts WHERE ip_email_hash=? AND attempted_at>?").bind(ip,now-300).first();
+  if(Number(recent?.n||0)>=5)return json({error:"Too many sign-in attempts. Try again in 5 minutes."},429);
   const a=await env.DB.prepare("SELECT id,email,password_hash,full_name,role,status,mfa_secret_enc,mfa_enabled_at FROM admin_users WHERE email=?").bind(em).first();
   if(!a||a.status!=="active"||pw.length>128||!(await verifyPassword(pw,a.password_hash))){await env.DB.prepare("INSERT INTO admin_login_attempts(id,ip_email_hash,attempted_at) VALUES(?,?,?)").bind(crypto.randomUUID(),ip,now).run();return json({error:"Invalid administrator credentials."},401);}
   await env.DB.prepare("DELETE FROM admin_login_attempts WHERE ip_email_hash=?").bind(ip).run();
@@ -162,7 +162,7 @@ async function adminApi(req,env,p,m){
  }
  if(m==="POST"&&p==="/api/admin/mfa/verify"){
   let d;try{d=await readBody(req)}catch{return json({error:"Invalid request"},400)}
-  const challenge=getAdminChallenge(req),now=Math.floor(Date.now()/1000),ip=await hash("admin-mfa:"+String(req.headers.get("CF-Connecting-IP")||"unknown"));await cleanupAdminMfaChallenges(env,now);await cleanupAdminLoginAttempts(env,now);if(!challenge)return json({error:"MFA challenge expired. Sign in again."},401);const attempts=await env.DB.prepare("SELECT COUNT(*) AS n FROM admin_login_attempts WHERE ip_email_hash=? AND attempted_at>?").bind(ip,now-900).first();if(Number(attempts?.n||0)>=5)return json({error:"Too many verification attempts. Try again in 15 minutes."},429);
+  const challenge=getAdminChallenge(req),now=Math.floor(Date.now()/1000),ip=await hash("admin-mfa:"+String(req.headers.get("CF-Connecting-IP")||"unknown"));await cleanupAdminMfaChallenges(env,now);await cleanupAdminLoginAttempts(env,now);if(!challenge)return json({error:"MFA challenge expired. Sign in again."},401);const attempts=await env.DB.prepare("SELECT COUNT(*) AS n FROM admin_login_attempts WHERE ip_email_hash=? AND attempted_at>?").bind(ip,now-300).first();if(Number(attempts?.n||0)>=5)return json({error:"Too many verification attempts. Try again in 5 minutes."},429);
   const ch=await env.DB.prepare("SELECT c.id,c.admin_id,a.email,a.full_name,a.role,a.mfa_secret_enc FROM admin_mfa_challenges c JOIN admin_users a ON a.id=c.admin_id WHERE c.token_hash=? AND c.consumed_at IS NULL AND c.expires_at>? AND a.status='active' AND a.mfa_enabled_at IS NOT NULL").bind(await hash(challenge),now).first();
   if(!ch)return json({error:"MFA challenge expired. Sign in again."},401);
   let valid=false,usedRecovery=false;
