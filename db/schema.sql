@@ -93,6 +93,9 @@ CREATE TABLE IF NOT EXISTS invoices (
 CREATE INDEX IF NOT EXISTS idx_invoices_customer_created
   ON invoices(customer_id, created_at);
 
+CREATE UNIQUE INDEX IF NOT EXISTS idx_invoices_order_unique
+  ON invoices(order_id);
+
 -- Immutable billing details captured when an invoice is issued.
 -- Kept separate from customer authentication/profile data.
 CREATE TABLE IF NOT EXISTS invoice_billing_details (
