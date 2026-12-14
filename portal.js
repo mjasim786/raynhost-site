@@ -11,28 +11,40 @@ function money(minor,currency){return new Intl.NumberFormat(undefined,{style:"cu
 function make(tag,className,text){const node=document.createElement(tag);if(className)node.className=className;if(text!==undefined)node.textContent=text;return node}
 async function loadTrialStatus(){
  const section=document.querySelector("#starter-trial-section"),form=document.querySelector("#trial-form"),status=document.querySelector("#trial-status");if(!section||!form||!status)return;
+ const button=form.querySelector("#trial-submit"),defaultButtonLabel="Reserve my launch offer place";
+ const setFormState=(disabled,label)=>{form.querySelectorAll("select,input,button").forEach(x=>x.disabled=disabled);if(button)button.textContent=label};
  try{
   const data=await api("trials/me"),e=data.enrollment;
-  if(!e){form.querySelectorAll("select,input,button").forEach(x=>x.disabled=false);status.textContent="Offer availability is limited to 25 clients. No trial request is currently recorded.";return}
+  if(!e){setFormState(false,defaultButtonLabel);status.textContent="Offer availability is limited to 25 clients. No trial request is currently recorded.";return}
   const locked=["pending_authorization","authorized","trialing","active"].includes(e.status);
-  form.querySelectorAll("select,input,button").forEach(x=>x.disabled=locked);
+  if(locked){
+   const label=e.status==="pending_authorization"?"Reservation pending":e.status==="trialing"?"Trial active":"Offer already in progress";
+   setFormState(true,label);
+  }else{
+   setFormState(false,e.status==="expired"||e.status==="cancelled"?"Retry launch offer reservation":defaultButtonLabel);
+  }
   const amount=money(e.amount_minor,e.currency);
   if(e.status==="pending_authorization"){
-   status.textContent="Place #"+e.slot_number+" is temporarily reserved until "+new Date(e.authorization_expires_at*1000).toLocaleString()+". Secure payment authorization is not connected yet, so your trial has not started.";
+   status.textContent="Place #"+e.slot_number+" is temporarily reserved until "+new Date(e.authorization_expires_at*1000).toLocaleString()+". Your reservation is pending payment authorization. Your trial has not started and no payment has been taken.";
   }else if(e.status==="trialing"){
    status.textContent="Your 14-day trial is active until "+new Date(e.trial_ends_at*1000).toLocaleString()+". Selected billing: "+amount+" / "+e.billing_cycle+".";
   }else if(e.status==="expired"||e.status==="cancelled"){
    status.textContent="Your previous launch-trial reservation has "+e.status+". You may submit a new request if launch places remain. No trial was started and no payment was taken.";
+  }else if(e.status==="authorized"){
+   status.textContent="Your payment authorization is recorded. Your trial activation is being processed. Selected billing: "+amount+" / "+e.billing_cycle+".";
+  }else if(e.status==="active"){
+   status.textContent="Your Starter hosting subscription is active. Selected billing: "+amount+" / "+e.billing_cycle+".";
   }else{
    status.textContent="Your launch-trial request status: "+e.status.replaceAll("_"," ")+". Please contact support for assistance.";
   }
- }catch(error){status.textContent=error.message}
+ }catch(error){setFormState(false,defaultButtonLabel);status.textContent="We couldn't load your launch-trial status: "+error.message+". Please refresh and try again."}
 }
 document.querySelector("#trial-form")?.addEventListener("submit",async event=>{
- event.preventDefault();const form=event.currentTarget,button=document.querySelector("#trial-submit"),status=document.querySelector("#trial-status");
- const cycle=new FormData(form).get("billing_cycle");button.disabled=true;status.textContent="Submitting your trial request…";
+ event.preventDefault();const form=event.currentTarget,button=form.querySelector("#trial-submit"),status=document.querySelector("#trial-status");
+ if(button?.disabled)return;
+ const cycle=new FormData(form).get("billing_cycle");if(button){button.disabled=true;button.textContent="Submitting request…"}status.textContent="Submitting your trial request…";
  try{const result=await post("trials/enroll",{plan_id:"starter",billing_cycle:cycle,consent:document.querySelector("#trial-consent").checked});status.textContent=result.message||"Trial request submitted.";await loadTrialStatus()}
- catch(error){status.textContent=error.message;button.disabled=false}
+ catch(error){status.textContent=error.message;if(button){button.disabled=false;button.textContent="Reserve my launch offer place"}}
 });
 async function loadDashboard(){
  const message=document.querySelector("#dashboard-message");
