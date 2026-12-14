@@ -68,16 +68,18 @@ function renderOrders(orders,invoices,customer){
     if(field.name==="country_code"){input.pattern="[A-Za-z]{2}";input.title="Enter the two-letter country code, such as IN or US."}
     label.append(input);form.append(label);
    }
-   const taxLabel=make("label","","Tax ID type (optional)"),taxSelect=make("select","");
+   const taxDetails=make("details","invoice-tax-details"),taxSummary=make("summary","","Business tax details (optional)");
+   taxDetails.append(taxSummary,make("p","small","You can leave this section closed and create your invoice without a GSTIN, VAT number, or other tax ID."));
+   const taxLabel=make("label","","Tax ID type"),taxSelect=make("select","");
    taxSelect.name="tax_id_type";
    for(const [value,label] of [["","No tax ID"],["gstin","GSTIN"],["vat","VAT"],["other","Other"]]){const option=make("option","",label);option.value=value;taxSelect.append(option)}
-   taxLabel.append(taxSelect);form.append(taxLabel);
-   const taxIdLabel=make("label","","Tax ID (optional)"),taxIdInput=make("input","");
-   taxIdInput.name="tax_id";taxIdInput.maxLength=64;taxIdInput.placeholder="Enter only if applicable";taxIdLabel.append(taxIdInput);form.append(taxIdLabel);
+   taxLabel.append(taxSelect);taxDetails.append(taxLabel);
+   const taxIdLabel=make("label","","Tax number"),taxIdInput=make("input","");
+   taxIdInput.name="tax_id";taxIdInput.maxLength=64;taxIdInput.placeholder="Only enter this if you have one";taxIdLabel.append(taxIdInput);taxDetails.append(taxIdLabel);form.append(taxDetails);
    const submit=make("button","","Create invoice");submit.type="submit";form.append(submit);
    form.addEventListener("submit",async event=>{
     event.preventDefault();submit.disabled=true;
-    const data=Object.fromEntries(new FormData(form));data.order_id=order.id;data.country_code=String(data.country_code||"").trim().toUpperCase();const hasTaxType=!!data.tax_id_type,hasTaxId=!!String(data.tax_id||"").trim();if(hasTaxType!==hasTaxId){showMessage(document.querySelector("#dashboard-message"),"Enter both the tax ID type and tax ID, or leave both blank.",true);submit.disabled=false;return}
+    const data=Object.fromEntries(new FormData(form));data.order_id=order.id;data.country_code=String(data.country_code||"").trim().toUpperCase();data.tax_id_type=String(data.tax_id_type||"").trim();data.tax_id=String(data.tax_id||"").trim();const hasTaxType=!!data.tax_id_type,hasTaxId=!!data.tax_id;if(hasTaxType!==hasTaxId){showMessage(document.querySelector("#dashboard-message"),"Enter both the tax ID type and tax ID, or leave both blank.",true);submit.disabled=false;return}
     try{const result=await post("invoices",data);showMessage(document.querySelector("#dashboard-message"),result.message||"Invoice created.");await loadDashboard()}
     catch(error){showMessage(document.querySelector("#dashboard-message"),error.message,true);submit.disabled=false}
    });
