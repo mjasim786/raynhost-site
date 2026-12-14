@@ -118,8 +118,10 @@ if(m==="POST"&&p==="/api/invoices"){
  const city=String(d.city||"").trim();
  const state=String(d.state_region||"").trim();
  const postal=String(d.postal_code||"").trim();
- const taxType=d.tax_id_type==null||d.tax_id_type===""?null:String(d.tax_id_type);
- const taxId=d.tax_id==null||d.tax_id===""?null:String(d.tax_id).trim();
+ const taxTypeValue=String(d.tax_id_type??"").trim();
+ const taxIdValue=String(d.tax_id??"").trim();
+ const taxType=taxTypeValue||null;
+ const taxId=taxIdValue||null;
  if(!/^[0-9a-f-]{36}$/i.test(orderId)||billingName.length<2||billingName.length>120||!validEmail(billingEmail)||! /^[A-Z]{2}$/.test(country)||address1.length>180||address2.length>180||city.length>100||state.length>100||postal.length>24||!([null,"gstin","vat","other"].includes(taxType))||(taxType===null)!==(taxId===null)|| (taxId!==null&&(taxId.length<1||taxId.length>64)))return json({error:"Please check the billing name, email, country, address, and tax ID details."},400);
  const now=Math.floor(Date.now()/1000),invoiceId=crypto.randomUUID(),invoiceNumber="RH-"+new Date(now*1000).toISOString().slice(0,10).replaceAll("-","")+"-"+hex(bytes(4)).toUpperCase(),sessionTokenHash=await hash(getCookie(req));
  const statements=[
