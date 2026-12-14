@@ -6,9 +6,9 @@ PRAGMA foreign_keys = ON;
 
 CREATE TABLE IF NOT EXISTS trial_offer_slots (
   slot_number INTEGER PRIMARY KEY CHECK (slot_number BETWEEN 1 AND 25),
-  enrollment_id TEXT UNIQUE,
+  claimed_by_customer_id TEXT UNIQUE REFERENCES customers(id),
   claimed_at INTEGER,
-  FOREIGN KEY (enrollment_id) REFERENCES trial_enrollments(id)
+  UNIQUE (slot_number, claimed_by_customer_id)
 );
 
 INSERT OR IGNORE INTO trial_offer_slots(slot_number) VALUES
@@ -19,7 +19,7 @@ INSERT OR IGNORE INTO trial_offer_slots(slot_number) VALUES
 CREATE TABLE IF NOT EXISTS trial_enrollments (
   id TEXT PRIMARY KEY,
   customer_id TEXT NOT NULL UNIQUE REFERENCES customers(id),
-  slot_number INTEGER NOT NULL UNIQUE REFERENCES trial_offer_slots(slot_number),
+  slot_number INTEGER NOT NULL UNIQUE,
   plan_id TEXT NOT NULL DEFAULT 'starter' CHECK (plan_id = 'starter'),
   billing_cycle TEXT NOT NULL CHECK (billing_cycle IN ('monthly', 'annual')),
   amount_minor INTEGER NOT NULL CHECK (
@@ -48,6 +48,8 @@ CREATE TABLE IF NOT EXISTS trial_enrollments (
   cancelled_at INTEGER,
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL,
+  FOREIGN KEY (slot_number, customer_id)
+    REFERENCES trial_offer_slots(slot_number, claimed_by_customer_id),
   CHECK (
     (trial_starts_at IS NULL AND trial_ends_at IS NULL) OR
     (trial_starts_at IS NOT NULL AND trial_ends_at = trial_starts_at + 1209600)
