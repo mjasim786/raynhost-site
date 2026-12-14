@@ -90,7 +90,9 @@ if(m==="POST"&&p==="/api/invoices"){
   return json({error:"This order is not ready for invoicing. It must be marked awaiting payment by RaynHost first."},409);
  }
  if(Number(results?.[1]?.meta?.changes||0)!==1)return json({error:"Invoice billing details could not be saved."},500);
- return json({message:"Invoice created. Payment has not been taken.",invoice:{id:invoiceId,invoice_number:invoiceNumber,order_id:orderId,amount_minor:results?.[0]?.meta?.changes?undefined:undefined,status:"issued",issued_at:now}},201);
+ const invoice=await env.DB.prepare("SELECT id,order_id,invoice_number,amount_minor,currency,status,issued_at FROM invoices WHERE id=? AND customer_id=?").bind(invoiceId,customer.id).first();
+ if(!invoice)return json({error:"Invoice was created but could not be retrieved. Please contact support."},500);
+ return json({message:"Invoice created. Payment has not been taken.",invoice},201);
 }
 
 function base32Encode(data){const chars="ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";let bits=0,value=0,out="";for(const b of data){value=(value<<8)|b;bits+=8;while(bits>=5){out+=chars[(value>>>(bits-5))&31];bits-=5;}}if(bits)out+=chars[(value<<(5-bits))&31];return out;}
