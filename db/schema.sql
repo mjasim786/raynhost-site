@@ -311,6 +311,8 @@ CREATE TABLE IF NOT EXISTS trial_enrollments (
   trial_starts_at INTEGER,
   trial_ends_at INTEGER,
   first_charge_at INTEGER,
+  first_charge_notice_sent_at INTEGER,
+  first_charge_notice_status TEXT CHECK (first_charge_notice_status IS NULL OR first_charge_notice_status IN ('pending', 'sent', 'failed')),
   next_billing_at INTEGER,
   cancelled_at INTEGER,
   created_at INTEGER NOT NULL,
