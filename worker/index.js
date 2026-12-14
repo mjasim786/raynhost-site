@@ -89,7 +89,7 @@ if(m==="POST"&&p==="/api/trials/enroll"){
  const consentText="I request a 14-day Starter Local WordPress hosting trial for the first 25 eligible clients. I understand that payment details and recurring-payment authorization must be completed with the payment provider before the trial can begin. The selected plan price will be "+(cycle==="monthly"?"USD 9 monthly":"USD 90 annually") after the 14-day trial, unless I cancel before the first charge. The existing 30-day refund policy applies from the first successful paid charge.";
  const consentHash=await hash(consentText);
  const existing=await env.DB.prepare("SELECT id,status,billing_cycle,amount_minor,currency,authorization_expires_at FROM trial_enrollments WHERE customer_id=?").bind(customer.id).first();
- if(existing&&existing.status!=="cancelled"&&existing.status!=="expired")return json({enrollment:existing,message:"You already have a launch-trial enrollment request."},200);
+ if(existing)return json({enrollment:existing,error:"A launch-trial enrollment request already exists for this account. Please contact support if it expired before authorization."},409);
  await env.DB.prepare("UPDATE trial_offer_slots SET claimed_by_customer_id=NULL,claimed_at=NULL WHERE claimed_by_customer_id=?").bind(customer.id).run();
  await env.DB.prepare("UPDATE trial_enrollments SET status='expired',updated_at=? WHERE customer_id=? AND status='pending_authorization'").bind(now,customer.id).run();
  const slot=await env.DB.prepare("UPDATE trial_offer_slots SET claimed_by_customer_id=?,claimed_at=? WHERE slot_number=(SELECT slot_number FROM trial_offer_slots WHERE claimed_by_customer_id IS NULL ORDER BY slot_number LIMIT 1) AND claimed_by_customer_id IS NULL RETURNING slot_number").bind(customer.id,now).first();
@@ -105,7 +105,7 @@ if(m==="GET"&&p==="/api/trials/me"){
  const customer=await me(req,env);if(!customer)return json({error:"Please sign in to view your trial."},401,getCookie(req)?{"set-cookie":clearCookie()}:{});
  const now=Math.floor(Date.now()/1000);
  await env.DB.prepare("UPDATE trial_enrollments SET status='expired',updated_at=? WHERE customer_id=? AND status='pending_authorization' AND authorization_expires_at<=?").bind(now,customer.id,now).run();
- await env.DB.prepare("UPDATE trial_offer_slots SET claimed_by_customer_id=NULL,claimed_at=NULL WHERE claimed_by_customer_id=? AND NOT EXISTS (SELECT 1 FROM trial_enrollments t WHERE t.customer_id=? AND t.slot_number=trial_offer_slots.slot_number AND t.status='pending_authorization' AND t.authorization_expires_at>?)").bind(customer.id,customer.id,now).run();
+ await env.DB.prepare("UPDATE trial_offer_slots SET claimed_by_customer_id=NULL,claimed_at=NULL WHERE claimed_by_customer_id=? AND EXISTS (SELECT 1 FROM trial_enrollments t WHERE t.customer_id=? AND t.slot_number=trial_offer_slots.slot_number AND t.status IN ('expired','cancelled'))").bind(customer.id,customer.id).run();
  const enrollment=await env.DB.prepare("SELECT id,slot_number,plan_id,billing_cycle,amount_minor,currency,status,authorization_expires_at,trial_starts_at,trial_ends_at,next_billing_at,cancelled_at FROM trial_enrollments WHERE customer_id=? ORDER BY created_at DESC LIMIT 1").bind(customer.id).first();
  return json({enrollment:enrollment||null});
 }
