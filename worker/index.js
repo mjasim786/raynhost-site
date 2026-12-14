@@ -97,7 +97,7 @@ if(m==="GET"&&p.startsWith("/api/invoices/")&&p.endsWith("/pdf")){
  const invoice=await env.DB.prepare("SELECT i.id,i.invoice_number,i.amount_minor,i.currency,i.status,i.issued_at,i.customer_id,d.billing_name,d.billing_email,d.country_code,d.address_line1,d.address_line2,d.city,d.state_region,d.postal_code,d.tax_id_type,d.tax_id,o.plan_name_snapshot,o.billing_cycle FROM invoices i JOIN invoice_billing_details d ON d.invoice_id=i.id JOIN hosting_orders o ON o.id=i.order_id WHERE i.id=? AND i.customer_id=?").bind(invoiceId,customer.id).first();
  if(!invoice)return json({error:"Invoice not found."},404);
  const body=invoicePdf(invoice),filename="RaynHost-"+String(invoice.invoice_number).replace(/[^A-Za-z0-9-]/g,"")+".pdf";
- return new Response(body,{status:200,headers:{"content-type":"application/pdf","content-disposition":"attachment; filename=\\""+filename+"\\"","content-length":String(body.byteLength),"cache-control":"private, no-store","x-content-type-options":"nosniff"}});
+ return new Response(body,{status:200,headers:{"content-type":"application/pdf","content-disposition":"attachment; filename="+JSON.stringify(filename),"content-length":String(body.byteLength),"cache-control":"private, no-store","x-content-type-options":"nosniff"}});
 }
 if(m==="GET"&&p==="/api/invoices"){
  const customer=await me(req,env);
