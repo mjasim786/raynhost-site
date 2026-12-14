@@ -9,9 +9,83 @@ authForm?.addEventListener("submit",async event=>{event.preventDefault();authMes
 if((location.pathname==="/verify-email.html"||location.pathname==="/verify-email")&&token){post("verify-email",{token}).then(data=>showMessage(document.querySelector("#message"),data.message)).catch(error=>showMessage(document.querySelector("#message"),error.message,true))}
 function money(minor,currency){return new Intl.NumberFormat(undefined,{style:"currency",currency}).format(minor/100)}
 function make(tag,className,text){const node=document.createElement(tag);if(className)node.className=className;if(text!==undefined)node.textContent=text;return node}
-async function loadDashboard(){const message=document.querySelector("#dashboard-message");try{const me=await api("me");document.querySelector("#welcome").textContent="Welcome, "+me.customer.name;document.querySelector("#email").textContent=me.customer.email}catch(error){if(error.message.toLowerCase().includes("sign in")||error.message==="Not signed in"){location.href="/login.html";return}showMessage(message,error.message,true);return}try{const planData=await api("plans");renderPlans(planData.plans||[])}catch(error){document.querySelector("#plans").replaceChildren(make("p","","Hosting plans could not be loaded. Please refresh the page or try again later."));showMessage(message,"Plans: "+error.message,true)}try{const orderData=await api("orders");renderOrders(orderData.orders||[])}catch(error){document.querySelector("#orders").replaceChildren(make("p","","Your order history is temporarily unavailable."));showMessage(message,"Orders: "+error.message,true)}}
+async function loadDashboard(){
+ const message=document.querySelector("#dashboard-message");
+ let customer;
+ try{
+  const meData=await api("me");customer=meData.customer;
+  document.querySelector("#welcome").textContent="Welcome, "+customer.name;
+  document.querySelector("#email").textContent=customer.email;
+ }catch(error){
+  if(error.message.toLowerCase().includes("sign in")||error.message==="Not signed in"){location.href="/login.html";return}
+  showMessage(message,error.message,true);return;
+ }
+ try{
+  const planData=await api("plans");renderPlans(planData.plans||[]);
+ }catch(error){
+  document.querySelector("#plans").replaceChildren(make("p","","Hosting plans could not be loaded. Please refresh the page or try again later."));
+  showMessage(message,"Plans: "+error.message,true);
+ }
+ try{
+  const [orderData,invoiceData]=await Promise.all([api("orders"),api("invoices")]);
+  renderOrders(orderData.orders||[],invoiceData.invoices||[],customer);
+ }catch(error){
+  document.querySelector("#orders").replaceChildren(make("p","","Your orders or invoices are temporarily unavailable."));
+  showMessage(message,"Orders and invoices: "+error.message,true);
+ }
+}
 function renderPlans(plans){const grid=document.querySelector("#plans"),select=document.querySelector("#order-plan");grid.replaceChildren();select.replaceChildren();for(const plan of plans){const option=make("option","",plan.name+" — "+money(plan.monthly_amount,plan.currency)+"/month");option.value=plan.id;select.append(option);const card=make("article","plan-card"+(plan.featured?" featured":""));if(plan.featured)card.append(make("span","plan-badge","Most popular"));card.append(make("h3","",plan.name),make("p","plan-description",plan.description),make("p","plan-price",money(plan.monthly_amount,plan.currency)),make("span","small","per month · annual billing is 10× monthly"));const list=make("ul","plan-features");for(const feature of plan.features||[])list.append(make("li","",feature));card.append(list);const choose=make("button","plan-select","Choose this plan");choose.type="button";choose.addEventListener("click",()=>{select.value=plan.id;document.querySelector("#order-form").scrollIntoView({behavior:"smooth",block:"center"})});card.append(choose);grid.append(card)}}
-function renderOrders(orders){const root=document.querySelector("#orders");root.replaceChildren();if(!orders.length){root.append(make("p","","You have not submitted any hosting orders yet."));return}for(const order of orders){const card=make("article","order-card");const head=make("div","order-card-head");head.append(make("h3","",order.plan_name_snapshot),make("span","order-status",order.status.replaceAll("_"," ")));card.append(head,make("p","",order.domain_name||"Domain not provided"),make("p","small",order.billing_cycle+" · "+money(order.amount_minor,order.currency)+" · "+new Date(order.created_at*1000).toLocaleDateString()));root.append(card)}}
+function renderOrders(orders,invoices,customer){
+ const root=document.querySelector("#orders");root.replaceChildren();
+ if(!orders.length){root.append(make("p","","You have not submitted any hosting orders yet."));return}
+ const invoiceByOrder=new Map(invoices.map(invoice=>[invoice.order_id,invoice]));
+ for(const order of orders){
+  const card=make("article","order-card"),head=make("div","order-card-head");
+  head.append(make("h3","",order.plan_name_snapshot),make("span","order-status",order.status.replaceAll("_"," ")));
+  card.append(head,make("p","",order.domain_name||"Domain not provided"),make("p","small",order.billing_cycle+" · "+money(order.amount_minor,order.currency)+" · "+new Date(order.created_at*1000).toLocaleDateString()));
+  const invoice=invoiceByOrder.get(order.id);
+  if(invoice){
+   const panel=make("div","invoice-summary");
+   panel.append(make("h4","","Invoice "+invoice.invoice_number),make("p","",money(invoice.amount_minor,invoice.currency)+" · "+invoice.status.replaceAll("_"," ")),make("p","small","Issued "+new Date(invoice.issued_at*1000).toLocaleDateString()),make("p","small","Billing: "+invoice.billing_name+" · "+invoice.billing_email+" · "+invoice.country_code));
+   card.append(panel);
+  }else if(order.status==="awaiting_payment"){
+   const form=make("form","invoice-form"),heading=make("h4","","Create your invoice");
+   form.append(heading,make("p","small","Enter the billing details to issue an invoice for this order. Creating an invoice does not take payment or activate hosting."));
+   const fields=[
+    {name:"billing_name",label:"Billing name",value:customer.name,required:true,max:120},
+    {name:"billing_email",label:"Billing email",value:customer.email,required:true,type:"email",max:254},
+    {name:"country_code",label:"Country code (2 letters)",value:"IN",required:true,max:2},
+    {name:"address_line1",label:"Address line 1",value:"",max:180},
+    {name:"address_line2",label:"Address line 2",value:"",max:180},
+    {name:"city",label:"City",value:"",max:100},
+    {name:"state_region",label:"State / region",value:"",max:100},
+    {name:"postal_code",label:"Postal code",value:"",max:24}
+   ];
+   for(const field of fields){
+    const label=make("label","",field.label),input=make("input","");
+    input.name=field.name;input.value=field.value;input.maxLength=field.max;input.required=!!field.required;input.autocomplete=field.name==="billing_email"?"email":"off";
+    if(field.type)input.type=field.type;
+    if(field.name==="country_code"){input.pattern="[A-Za-z]{2}";input.title="Enter the two-letter country code, such as IN or US."}
+    label.append(input);form.append(label);
+   }
+   const taxLabel=make("label","","Tax ID type (optional)"),taxSelect=make("select","");
+   taxSelect.name="tax_id_type";
+   for(const [value,label] of [["","No tax ID"],["gstin","GSTIN"],["vat","VAT"],["other","Other"]]){const option=make("option","",label);option.value=value;taxSelect.append(option)}
+   taxLabel.append(taxSelect);form.append(taxLabel);
+   const taxIdLabel=make("label","","Tax ID (optional)"),taxIdInput=make("input","");
+   taxIdInput.name="tax_id";taxIdInput.maxLength=64;taxIdInput.placeholder="Enter only if applicable";taxIdLabel.append(taxIdInput);form.append(taxIdLabel);
+   const submit=make("button","","Create invoice");submit.type="submit";form.append(submit);
+   form.addEventListener("submit",async event=>{
+    event.preventDefault();submit.disabled=true;
+    const data=Object.fromEntries(new FormData(form));data.order_id=order.id;data.country_code=String(data.country_code||"").trim().toUpperCase();
+    try{const result=await post("invoices",data);showMessage(document.querySelector("#dashboard-message"),result.message||"Invoice created.");await loadDashboard()}
+    catch(error){showMessage(document.querySelector("#dashboard-message"),error.message,true);submit.disabled=false}
+   });
+   card.append(form);
+  }
+  root.append(card);
+ }
+}
 const orderForm=document.querySelector("#order-form");
 orderForm?.addEventListener("submit",async event=>{event.preventDefault();const button=document.querySelector("#submit-order"),message=document.querySelector("#dashboard-message");button.disabled=true;message.style.display="none";try{const form=new FormData(orderForm);const result=await post("orders",{plan_id:form.get("plan_id"),billing_cycle:form.get("billing_cycle"),domain_name:form.get("domain_name"),migration_required:form.get("migration_required")==="yes",customer_notes:form.get("customer_notes")});showMessage(message,result.message);orderForm.reset();await loadDashboard()}catch(error){showMessage(message,error.message,true)}finally{button.disabled=false}});
 const passwordForm=document.querySelector("#password-form");
