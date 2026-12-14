@@ -13,15 +13,18 @@ async function loadTrialStatus(){
  const section=document.querySelector("#starter-trial-section"),form=document.querySelector("#trial-form"),status=document.querySelector("#trial-status");if(!section||!form||!status)return;
  try{
   const data=await api("trials/me"),e=data.enrollment;
-  if(!e){status.textContent="Offer availability is limited to 25 clients. No trial request is currently recorded.";return}
-  form.querySelectorAll("select,input,button").forEach(x=>x.disabled=true);
+  if(!e){form.querySelectorAll("select,input,button").forEach(x=>x.disabled=false);status.textContent="Offer availability is limited to 25 clients. No trial request is currently recorded.";return}
+  const locked=["pending_authorization","authorized","trialing","active"].includes(e.status);
+  form.querySelectorAll("select,input,button").forEach(x=>x.disabled=locked);
   const amount=money(e.amount_minor,e.currency);
   if(e.status==="pending_authorization"){
-   status.textContent="Place #"+e.slot_number+" is temporarily reserved. Complete provider authorization before "+new Date(e.authorization_expires_at*1000).toLocaleString()+". Your trial has not started.";
+   status.textContent="Place #"+e.slot_number+" is temporarily reserved until "+new Date(e.authorization_expires_at*1000).toLocaleString()+". Secure payment authorization is not connected yet, so your trial has not started.";
   }else if(e.status==="trialing"){
    status.textContent="Your 14-day trial is active until "+new Date(e.trial_ends_at*1000).toLocaleString()+". Selected billing: "+amount+" / "+e.billing_cycle+".";
+  }else if(e.status==="expired"||e.status==="cancelled"){
+   status.textContent="Your previous launch-trial reservation has "+e.status+". You may submit a new request if launch places remain. No trial was started and no payment was taken.";
   }else{
-   status.textContent="Your launch-trial request status: "+e.status.replaceAll("_"," ")+". Contact support if you need help.";
+   status.textContent="Your launch-trial request status: "+e.status.replaceAll("_"," ")+". Please contact support for assistance.";
   }
  }catch(error){status.textContent=error.message}
 }
