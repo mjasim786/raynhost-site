@@ -38,7 +38,6 @@ async function loadDashboard(){
   const meData=await api("me");customer=meData.customer;
   document.querySelector("#welcome").textContent="Welcome, "+customer.name;
   document.querySelector("#email").textContent=customer.email;
-  await loadTrialStatus();
  }catch(error){
   if(error.message.toLowerCase().includes("sign in")||error.message==="Not signed in"){location.href="/login.html";return}
   showMessage(message,error.message,true);return;
@@ -116,4 +115,4 @@ orderForm?.addEventListener("submit",async event=>{event.preventDefault();const 
 const passwordForm=document.querySelector("#password-form");
 passwordForm?.addEventListener("submit",async event=>{event.preventDefault();const button=document.querySelector("#change-password"),message=document.querySelector("#dashboard-message"),form=new FormData(passwordForm),current=form.get("current_password"),next=form.get("new_password"),confirm=form.get("confirm_password");if(next!==confirm){showMessage(message,"The new passwords do not match.",true);return}button.disabled=true;message.style.display="none";try{const result=await post("password/change",{current_password:current,new_password:next});showMessage(message,result.message);passwordForm.reset();setTimeout(()=>{location.href="/login.html"},1500)}catch(error){showMessage(message,error.message,true)}finally{button.disabled=false}});
 document.querySelector("#logout")?.addEventListener("click",async()=>{try{await post("logout",{})}finally{location.href="/login.html"}});
-if(location.pathname==="/portal.html"||location.pathname==="/portal"){loadDashboard();let sessionCheckInProgress=false;const checkCustomerSession=async()=>{if(sessionCheckInProgress||document.hidden)return;sessionCheckInProgress=true;try{await api("session/status")}catch(error){location.replace("/login.html")}finally{sessionCheckInProgress=false}};setInterval(checkCustomerSession,15000);document.addEventListener("visibilitychange",()=>{if(!document.hidden)checkCustomerSession()});window.addEventListener("focus",checkCustomerSession);}
+if(location.pathname==="/portal.html"||location.pathname==="/portal"){loadTrialStatus();loadDashboard();let sessionCheckInProgress=false;const checkCustomerSession=async()=>{if(sessionCheckInProgress||document.hidden)return;sessionCheckInProgress=true;try{await api("session/status")}catch(error){location.replace("/login.html")}finally{sessionCheckInProgress=false}};setInterval(checkCustomerSession,15000);document.addEventListener("visibilitychange",()=>{if(!document.hidden)checkCustomerSession()});window.addEventListener("focus",checkCustomerSession);}
