@@ -291,7 +291,13 @@ async function adminApi(req,env,p,m){
   if(Number(results?.[0]?.meta?.changes||0)!==1)return json({error:"Customer account status could not be updated."},409);
   return json({message:"Customer account status updated. All existing customer sessions have been revoked.",status,sessions_revoked:true});
  }
- if(m==="GET"&&p==="/api/admin/audit"){if(!["owner","admin"].includes(a.role))return json({error:"You do not have permission to view audit history."},403);const rows=await env.DB.prepare("SELECT e.id,e.actor_type,e.event_type,e.target_type,e.target_id,e.metadata_json,e.created_at,c.email AS actor_customer_email FROM audit_events e LEFT JOIN customers c ON c.id=e.actor_customer_id ORDER BY e.created_at DESC LIMIT 200").all();return json({events:rows.results||[]});}
+ if(m==="GET"&&p==="/api/admin/trials"){
+   if(!["owner","admin"].includes(a.role))return json({error:"You do not have permission to view trial enrollments."},403);
+   const rows=await env.DB.prepare("SELECT s.slot_number,s.claimed_at,s.claimed_by_customer_id,c.full_name AS customer_name,c.email AS customer_email,t.id AS enrollment_id,t.billing_cycle,t.amount_minor,t.currency,t.provider,t.status,t.consented_at,t.trial_starts_at,t.trial_ends_at,t.first_charge_notice_status,t.next_billing_at,t.cancelled_at FROM trial_offer_slots s LEFT JOIN trial_enrollments t ON t.slot_number=s.slot_number LEFT JOIN customers c ON c.id=s.claimed_by_customer_id ORDER BY s.slot_number ASC").all();
+   const slots=rows.results||[];
+   return json({claimed:slots.filter(x=>x.claimed_by_customer_id!==null).length,limit:25,slots});
+  }
+  if(m==="GET"&&p==="/api/admin/audit"){if(!["owner","admin"].includes(a.role))return json({error:"You do not have permission to view audit history."},403);const rows=await env.DB.prepare("SELECT e.id,e.actor_type,e.event_type,e.target_type,e.target_id,e.metadata_json,e.created_at,c.email AS actor_customer_email FROM audit_events e LEFT JOIN customers c ON c.id=e.actor_customer_id ORDER BY e.created_at DESC LIMIT 200").all();return json({events:rows.results||[]});}
  if(m==="POST"&&p==="/api/admin/order-status"){
   if(!["owner","admin"].includes(a.role))return json({error:"You do not have permission to update orders."},403);
   let d;try{d=await readBody(req)}catch{return json({error:"Invalid request"},400)}
