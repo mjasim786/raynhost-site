@@ -1389,3 +1389,8 @@ a:hover {
 .trial-activation-note{margin-top:1.15rem!important;margin-bottom:0!important;font-size:.82rem!important}
 .trial-activation-note a{color:var(--cyan-soft);font-weight:700;text-decoration:underline;text-underline-offset:3px}
 @media(max-width:768px){.nav-links .nav-signin,.nav-links .nav-register{width:100%;text-align:center}.trial-announcement{padding-top:.8rem}.trial-announcement-card{border-radius:16px}.trial-announcement-actions{flex-direction:column}.trial-announcement-actions .btn{width:100%}}
+
+
+/* Make FREE the strongest visual element in the launch offer */
+.trial-eyebrow strong{margin-left:.3rem;color:#fff;background:linear-gradient(100deg,#c026d3,#0891b2);border-radius:999px;padding:.2rem .55rem;letter-spacing:.1em}
+.trial-announcement-card h2 .trial-free-highlight{display:inline-block;color:#fff;background:linear-gradient(100deg,#d946ef,#06b6d4);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;text-shadow:0 0 28px rgba(217,70,239,.18);font-weight:950}
