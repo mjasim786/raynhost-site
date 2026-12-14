@@ -92,7 +92,15 @@ if(m==="POST"&&p==="/api/trials/enroll"){
  if(existing && !["expired","cancelled"].includes(existing.status)){
   return json({error:"A launch-trial request already exists for this account. Check its status before requesting another place.",enrollment:existing},409);
  }
- const slot=await env.DB.prepare("UPDATE trial_offer_slots SET claimed_by_customer_id=?,claimed_at=? WHERE slot_number=(SELECT slot_number FROM trial_offer_slots WHERE claimed_by_customer_id IS NULL ORDER BY slot_number LIMIT 1) AND claimed_by_customer_id IS NULL RETURNING slot_number").bind(customer.id,now).first();
+ let slot=await env.DB.prepare("SELECT slot_number FROM trial_offer_slots WHERE claimed_by_customer_id=?").bind(customer.id).first();
+ if(!slot){
+  try{
+   slot=await env.DB.prepare("UPDATE trial_offer_slots SET claimed_by_customer_id=?,claimed_at=? WHERE slot_number=(SELECT slot_number FROM trial_offer_slots WHERE claimed_by_customer_id IS NULL ORDER BY slot_number LIMIT 1) AND claimed_by_customer_id IS NULL RETURNING slot_number").bind(customer.id,now).first();
+  }catch(error){
+   slot=await env.DB.prepare("SELECT slot_number FROM trial_offer_slots WHERE claimed_by_customer_id=?").bind(customer.id).first();
+   if(!slot)throw error;
+  }
+ }
  if(!slot)return json({error:"All 25 launch-trial places have been reserved. The offer is no longer available."},409);
  const id=existing?.id||crypto.randomUUID(),expires=now+1800;
  try{
