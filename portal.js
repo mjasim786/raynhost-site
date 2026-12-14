@@ -77,7 +77,7 @@ function renderOrders(orders,invoices,customer){
    const submit=make("button","","Create invoice");submit.type="submit";form.append(submit);
    form.addEventListener("submit",async event=>{
     event.preventDefault();submit.disabled=true;
-    const data=Object.fromEntries(new FormData(form));data.order_id=order.id;data.country_code=String(data.country_code||"").trim().toUpperCase();
+    const data=Object.fromEntries(new FormData(form));data.order_id=order.id;data.country_code=String(data.country_code||"").trim().toUpperCase();const hasTaxType=!!data.tax_id_type,hasTaxId=!!String(data.tax_id||"").trim();if(hasTaxType!==hasTaxId){showMessage(document.querySelector("#dashboard-message"),"Enter both the tax ID type and tax ID, or leave both blank.",true);submit.disabled=false;return}
     try{const result=await post("invoices",data);showMessage(document.querySelector("#dashboard-message"),result.message||"Invoice created.");await loadDashboard()}
     catch(error){showMessage(document.querySelector("#dashboard-message"),error.message,true);submit.disabled=false}
    });
