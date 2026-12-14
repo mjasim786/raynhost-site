@@ -46,7 +46,7 @@ function renderOrders(orders,invoices,customer){
   const invoice=invoiceByOrder.get(order.id);
   if(invoice){
    const panel=make("div","invoice-summary");
-   panel.append(make("h4","","Invoice "+invoice.invoice_number),make("p","",money(invoice.amount_minor,invoice.currency)+" · "+invoice.status.replaceAll("_"," ")),make("p","small","Issued "+new Date(invoice.issued_at*1000).toLocaleDateString()),make("p","small","Billing: "+invoice.billing_name+" · "+invoice.billing_email+" · "+invoice.country_code));
+   panel.append(make("h4","","Invoice "+invoice.invoice_number),make("p","",money(invoice.amount_minor,invoice.currency)+" · "+invoice.status.replaceAll("_"," ")),make("p","small","Issued "+new Date(invoice.issued_at*1000).toLocaleDateString()),make("p","small","Billing: "+invoice.billing_name+" · "+invoice.billing_email+" · "+invoice.country_code));const download=make("a","invoice-download","Download PDF");download.href="/api/invoices/"+encodeURIComponent(invoice.id)+"/pdf";download.setAttribute("download","RaynHost-"+invoice.invoice_number+".pdf");panel.append(download);
    card.append(panel);
   }else if(order.status==="awaiting_payment"){
    const form=make("form","invoice-form"),heading=make("h4","","Create your invoice");
