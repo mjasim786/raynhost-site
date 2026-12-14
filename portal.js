@@ -9,6 +9,28 @@ authForm?.addEventListener("submit",async event=>{event.preventDefault();authMes
 if((location.pathname==="/verify-email.html"||location.pathname==="/verify-email")&&token){post("verify-email",{token}).then(data=>showMessage(document.querySelector("#message"),data.message)).catch(error=>showMessage(document.querySelector("#message"),error.message,true))}
 function money(minor,currency){return new Intl.NumberFormat(undefined,{style:"currency",currency}).format(minor/100)}
 function make(tag,className,text){const node=document.createElement(tag);if(className)node.className=className;if(text!==undefined)node.textContent=text;return node}
+async function loadTrialStatus(){
+ const section=document.querySelector("#starter-trial-section"),form=document.querySelector("#trial-form"),status=document.querySelector("#trial-status");if(!section||!form||!status)return;
+ try{
+  const data=await api("trials/me"),e=data.enrollment;
+  if(!e){status.textContent="Offer availability is limited to 25 clients. No trial request is currently recorded.";return}
+  form.querySelectorAll("select,input,button").forEach(x=>x.disabled=true);
+  const amount=money(e.amount_minor,e.currency);
+  if(e.status==="pending_authorization"){
+   status.textContent="Place #"+e.slot_number+" is temporarily reserved. Complete provider authorization before "+new Date(e.authorization_expires_at*1000).toLocaleString()+". Your trial has not started.";
+  }else if(e.status==="trialing"){
+   status.textContent="Your 14-day trial is active until "+new Date(e.trial_ends_at*1000).toLocaleString()+". Selected billing: "+amount+" / "+e.billing_cycle+".";
+  }else{
+   status.textContent="Your launch-trial request status: "+e.status.replaceAll("_"," ")+". Contact support if you need help.";
+  }
+ }catch(error){status.textContent=error.message}
+}
+document.querySelector("#trial-form")?.addEventListener("submit",async event=>{
+ event.preventDefault();const form=event.currentTarget,button=document.querySelector("#trial-submit"),status=document.querySelector("#trial-status");
+ const cycle=new FormData(form).get("billing_cycle");button.disabled=true;status.textContent="Submitting your trial request…";
+ try{const result=await post("trials/enroll",{plan_id:"starter",billing_cycle:cycle,consent:document.querySelector("#trial-consent").checked});status.textContent=result.message||"Trial request submitted.";await loadTrialStatus()}
+ catch(error){status.textContent=error.message;button.disabled=false}
+});
 async function loadDashboard(){
  const message=document.querySelector("#dashboard-message");
  let customer;
@@ -16,6 +38,7 @@ async function loadDashboard(){
   const meData=await api("me");customer=meData.customer;
   document.querySelector("#welcome").textContent="Welcome, "+customer.name;
   document.querySelector("#email").textContent=customer.email;
+  await loadTrialStatus();
  }catch(error){
   if(error.message.toLowerCase().includes("sign in")||error.message==="Not signed in"){location.href="/login.html";return}
   showMessage(message,error.message,true);return;
