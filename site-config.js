@@ -24,17 +24,6 @@ window.SITE_CONFIG = {
     annualBadgeText: "Save 2 months free"
   },
 
-  /**
-   * Order capture mode:
-   * - "mailto": Opens an email draft + shows a copyable pre-order summary ($0 setup, works immediately)
-   * - "form_endpoint": POSTs JSON to a free form backend (e.g., Web3Forms or Formspree)
-   * - "payment_link": Redirects the customer to your Stripe / PayPal / Razorpay checkout link per plan
-   */
-  orderHandler: {
-    mode: "mailto",
-    formEndpoint: ""
-  },
-
   plans: [
     {
       id: "starter",
@@ -100,6 +89,11 @@ window.SITE_CONFIG = {
 
   faqs: [
     {
+      question: "How do I activate my 14-day free WordPress hosting trial?",
+      answer:
+        "Create your RaynHost account, then email support@raynhost.com from your registered email address. Our team will confirm your trial setup and help you get started. You can test your WordPress hosting for 14 days before deciding whether to choose a paid plan."
+    },
+    {
       question: "Why don't you include email accounts on the hosting server?",
       answer:
         "Shared hosting email servers frequently suffer from spam blacklists caused by neighboring accounts. By keeping your website strictly on fast web-only servers and connecting dedicated email (like Zoho Mail, Google Workspace, or Microsoft 365), your business invoices and customer replies actually land in the inbox—and your website stays faster."
@@ -127,7 +121,7 @@ window.SITE_CONFIG = {
     {
       question: "What is your refund policy?",
       answer:
-        "All hosting plans come with a straightforward 30-day money-back guarantee on hosting fees. If you're not satisfied in your first 30 days, email us and we'll refund your hosting payment."
+        "Paid hosting plans include a straightforward 30-day money-back guarantee on hosting fees. The free 14-day trial is separate and takes place before you choose a paid plan. If you're not satisfied within the paid-plan refund period, email us to request a refund."
     }
   ]
 };
