@@ -91,7 +91,7 @@ window.SITE_CONFIG = {
     {
       question: "Who can claim the 14-day free hosting offer?",
       answer:
-        "The offer is limited to the first 25 eligible customers and applies only to Starter Local. You may choose monthly billing at $9/month or annual billing at $90/year. A valid payment method and recurring-payment authorization are required before activation. No hosting charge is collected during the 14-day trial. Unless you cancel before the trial ends, the selected amount is charged automatically and the subscription renews on the selected cycle."
+        "The offer is limited to the first 25 eligible customers and applies only to Starter Local. You may choose monthly billing at $9/month or annual billing at $90/year. A valid payment method and recurring-payment authorization are required before activation. No hosting charge is collected during the 14-day trial. A pre-debit notification will be sent at least 24 hours before the first charge where required, with an opportunity to cancel. Unless you cancel before the trial ends, the selected amount is charged automatically and the subscription renews on the selected cycle."
     },
     {
       question: "Why don't you include email accounts on the hosting server?",
