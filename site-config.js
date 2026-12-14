@@ -13,7 +13,7 @@ window.SITE_CONFIG = {
     salesEmail: "sales@raynhost.com",
     billingEmail: "billing@raynhost.com",
     regionNote: "raynhost.com • Managed Cloud & WordPress Hosting",
-    onboardingWindow: "24–48 hours",
+    onboardingWindow: "after team confirmation",
     copyrightYear: new Date().getFullYear()
   },
 
@@ -34,7 +34,7 @@ window.SITE_CONFIG = {
       paymentLinkMonthly: "",
       paymentLinkAnnual: "",
       featured: false,
-      ctaLabel: "Reserve Starter",
+      ctaLabel: "Start Free Trial",
       specs: [
         "1 WordPress website",
         "10 GB NVMe SSD storage",
@@ -54,7 +54,7 @@ window.SITE_CONFIG = {
       paymentLinkMonthly: "",
       paymentLinkAnnual: "",
       featured: true,
-      ctaLabel: "Reserve Business",
+      ctaLabel: "Start Free Trial",
       specs: [
         "Up to 3 WordPress websites",
         "25 GB NVMe SSD storage",
@@ -74,7 +74,7 @@ window.SITE_CONFIG = {
       paymentLinkMonthly: "",
       paymentLinkAnnual: "",
       featured: false,
-      ctaLabel: "Reserve Managed Care",
+      ctaLabel: "Start Free Trial",
       specs: [
         "Up to 5 WordPress websites",
         "50 GB NVMe SSD storage",
@@ -99,9 +99,9 @@ window.SITE_CONFIG = {
         "Shared hosting email servers frequently suffer from spam blacklists caused by neighboring accounts. By keeping your website strictly on fast web-only servers and connecting dedicated email (like Zoho Mail, Google Workspace, or Microsoft 365), your business invoices and customer replies actually land in the inbox—and your website stays faster."
     },
     {
-      question: "How long does setup take after I reserve a plan?",
+      question: "What happens after I create my account?",
       answer:
-        "Every new account is personally provisioned and verified within 24–48 hours. If you need us to migrate an existing WordPress site, we handle the copy and DNS cutover during low-traffic hours so your business experiences zero downtime."
+        "After you create your account, email support@raynhost.com from your registered email address. Our team will confirm your 14-day trial setup and guide you through getting your WordPress site online. Tell us if you need help migrating an existing site."
     },
     {
       question: "Are there surprise renewal price hikes after year one?",
