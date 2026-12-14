@@ -1394,3 +1394,74 @@ a:hover {
 /* Make FREE the strongest visual element in the launch offer */
 .trial-eyebrow strong{margin-left:.3rem;color:#fff;background:linear-gradient(100deg,#c026d3,#0891b2);border-radius:999px;padding:.2rem .55rem;letter-spacing:.1em}
 .trial-announcement-card h2 .trial-free-highlight{display:inline-block;color:#fff;background:linear-gradient(100deg,#d946ef,#06b6d4);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;text-shadow:0 0 28px rgba(217,70,239,.18);font-weight:950}
+
+
+/* Subtle animated launch-offer effects: glow, shimmer and floating light */
+.trial-announcement-card{isolation:isolate}
+.trial-announcement-card>*{position:relative;z-index:1}
+.trial-announcement-card::before{
+  content:"";
+  position:absolute;
+  z-index:0;
+  inset:-45% -20%;
+  pointer-events:none;
+  background:
+    radial-gradient(ellipse at 18% 42%,rgba(217,70,239,.22),transparent 30%),
+    radial-gradient(ellipse at 78% 58%,rgba(6,182,212,.2),transparent 32%);
+  filter:blur(16px);
+  animation:trialGlowDrift 9s ease-in-out infinite alternate;
+}
+.trial-announcement-card::after{
+  content:"";
+  position:absolute;
+  z-index:0;
+  top:-65%;
+  left:-45%;
+  width:34%;
+  height:230%;
+  pointer-events:none;
+  transform:rotate(24deg);
+  background:linear-gradient(90deg,transparent,rgba(255,255,255,.075),rgba(103,232,249,.12),transparent);
+  animation:trialShimmer 8s ease-in-out infinite;
+}
+.trial-free-highlight{
+  position:relative;
+  animation:trialFreePulse 2.8s ease-in-out infinite;
+}
+.trial-announcement-card .trial-eyebrow strong{
+  box-shadow:0 0 18px rgba(217,70,239,.28);
+  animation:trialBadgeGlow 2.8s ease-in-out infinite;
+}
+.trial-announcement-actions .btn-primary{
+  box-shadow:0 0 0 1px rgba(255,255,255,.08),0 8px 28px rgba(217,70,239,.22);
+  transition:transform .2s ease,box-shadow .2s ease;
+}
+.trial-announcement-actions .btn-primary:hover{
+  transform:translateY(-3px);
+  box-shadow:0 10px 34px rgba(217,70,239,.38),0 0 24px rgba(6,182,212,.18);
+}
+@keyframes trialGlowDrift{
+  from{transform:translate3d(-2%, -1%, 0) scale(.96)}
+  to{transform:translate3d(3%, 2%, 0) scale(1.08)}
+}
+@keyframes trialShimmer{
+  0%,18%{left:-45%;opacity:0}
+  28%{opacity:1}
+  58%,100%{left:125%;opacity:0}
+}
+@keyframes trialFreePulse{
+  0%,100%{filter:drop-shadow(0 0 5px rgba(217,70,239,.16))}
+  50%{filter:drop-shadow(0 0 16px rgba(6,182,212,.42))}
+}
+@keyframes trialBadgeGlow{
+  0%,100%{box-shadow:0 0 10px rgba(217,70,239,.2)}
+  50%{box-shadow:0 0 22px rgba(6,182,212,.38)}
+}
+@media(prefers-reduced-motion:reduce){
+  .trial-announcement-card::before,.trial-announcement-card::after,
+  .trial-free-highlight,.trial-announcement-card .trial-eyebrow strong{
+    animation:none!important;
+  }
+  .trial-announcement-actions .btn-primary{transition:none}
+  .trial-announcement-actions .btn-primary:hover{transform:none}
+}
