@@ -7,7 +7,7 @@ async function loadOrders(){const body=$("#orders-body");body.replaceChildren();
 async function loadTrials(){
  const body=$("#trials-body"),capacity=$("#trial-capacity");if(!body||!capacity)return;body.replaceChildren();
  try{
-  const d=await call("trials");capacity.textContent=d.claimed+" of "+d.limit+" launch trial slots reserved. Slots are reserved only after provider authorization is confirmed.";
+  const d=await call("trials");capacity.textContent=d.claimed+" of "+d.limit+" launch trial slots reserved. Pending authorization requests temporarily hold a slot for 30 minutes; the trial starts only after provider authorization is confirmed.";
   for(const slot of d.slots||[]){
    const tr=document.createElement("tr");cell(tr,String(slot.slot_number).padStart(2,"0"));
    cell(tr,slot.customer_name?slot.customer_name+" · "+slot.customer_email:"Available");
