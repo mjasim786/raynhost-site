@@ -88,15 +88,21 @@ if(m==="POST"&&p==="/api/trials/enroll"){
  const now=Math.floor(Date.now()/1000),amount=cycle==="monthly"?900:9000,consentVersion="starter-trial-v1";
  const consentText="I request a 14-day Starter Local WordPress hosting trial for the first 25 eligible clients. I understand that payment details and recurring-payment authorization must be completed with the payment provider before the trial can begin. The selected plan price will be "+(cycle==="monthly"?"USD 9 monthly":"USD 90 annually")+" after the 14-day trial, unless I cancel before the first charge. The existing 30-day refund policy applies from the first successful paid charge.";
  const consentHash=await hash(consentText);
- const existing=await env.DB.prepare("SELECT id,status,billing_cycle,amount_minor,currency,authorization_expires_at FROM trial_enrollments WHERE customer_id=?").bind(customer.id).first();
- if(existing)return json({enrollment:existing,error:"A launch-trial enrollment request already exists for this account. Please contact support if it expired before authorization."},409);
+ const existing=await env.DB.prepare("SELECT id,status,slot_number FROM trial_enrollments WHERE customer_id=?").bind(customer.id).first();
+ if(existing && !["expired","cancelled"].includes(existing.status)){
+  return json({error:"A launch-trial request already exists for this account. Check its status before requesting another place.",enrollment:existing},409);
+ }
  const slot=await env.DB.prepare("UPDATE trial_offer_slots SET claimed_by_customer_id=?,claimed_at=? WHERE slot_number=(SELECT slot_number FROM trial_offer_slots WHERE claimed_by_customer_id IS NULL ORDER BY slot_number LIMIT 1) AND claimed_by_customer_id IS NULL RETURNING slot_number").bind(customer.id,now).first();
  if(!slot)return json({error:"All 25 launch-trial places have been reserved. The offer is no longer available."},409);
- const id=crypto.randomUUID(),expires=now+1800;
+ const id=existing.id,expires=now+1800;
  try{
-  await env.DB.prepare("INSERT INTO trial_enrollments(id,customer_id,slot_number,plan_id,billing_cycle,amount_minor,currency,provider,status,consent_version,consent_text_hash,consented_at,authorization_expires_at,created_at,updated_at) VALUES(?,?,?,'starter',?,?, 'USD','cashfree','pending_authorization',?,?,?,?,?,?)").bind(id,customer.id,slot.slot_number,cycle,amount,consentVersion,consentHash,now,expires,now,now).run();
- }catch(error){await env.DB.prepare("UPDATE trial_offer_slots SET claimed_by_customer_id=NULL,claimed_at=NULL WHERE slot_number=? AND claimed_by_customer_id=?").bind(slot.slot_number,customer.id).run();console.error("Trial enrollment insert failed",error);return json({error:"Trial enrollment could not be saved. Please try again."},500)}
- await env.DB.prepare("INSERT INTO audit_events(id,actor_customer_id,actor_type,event_type,target_type,target_id,metadata_json,created_at) VALUES(?,?,'customer','trial_enrollment_requested','trial_enrollment',?,?,?)").bind(crypto.randomUUID(),customer.id,id,JSON.stringify({slot_number:slot.slot_number,billing_cycle:cycle,amount_minor:amount,currency:"USD"}),now).run();
+  if(existing){
+   await env.DB.prepare("UPDATE trial_enrollments SET slot_number=?,billing_cycle=?,amount_minor=?,provider='cashfree',status='pending_authorization',consent_version=?,consent_text_hash=?,consented_at=?,authorization_expires_at=?,trial_starts_at=NULL,trial_ends_at=NULL,next_billing_at=NULL,cancelled_at=NULL,updated_at=? WHERE customer_id=? AND status IN ('expired','cancelled')").bind(slot.slot_number,cycle,amount,consentVersion,consentHash,now,expires,now,customer.id).run();
+  }else{
+   await env.DB.prepare("INSERT INTO trial_enrollments(id,customer_id,slot_number,plan_id,billing_cycle,amount_minor,currency,provider,status,consent_version,consent_text_hash,consented_at,authorization_expires_at,created_at,updated_at) VALUES(?,?,?,'starter',?,?, 'USD','cashfree','pending_authorization',?,?,?,?,?,?)").bind(id,customer.id,slot.slot_number,cycle,amount,consentVersion,consentHash,now,expires,now,now).run();
+  }
+ }catch(error){await env.DB.prepare("UPDATE trial_offer_slots SET claimed_by_customer_id=NULL,claimed_at=NULL WHERE slot_number=? AND claimed_by_customer_id=?").bind(slot.slot_number,customer.id).run();console.error("Trial enrollment save failed",error);return json({error:"Trial enrollment could not be saved. Please try again."},500)}
+ await env.DB.prepare("INSERT INTO audit_events(id,actor_customer_id,actor_type,event_type,target_type,target_id,metadata_json,created_at) VALUES(?,?,'customer','trial_enrollment_requested','trial_enrollment',?,?,?)").bind(crypto.randomUUID(),customer.id,id,JSON.stringify({slot_number:slot.slot_number,billing_cycle:cycle,amount_minor:amount,currency:"USD",retry:!!existing}),now).run();
  return json({message:"Your launch-trial place is temporarily reserved for 30 minutes. Complete payment authorization when the secure provider checkout is available. Your 14-day trial has not started and no payment has been taken.",enrollment:{id,slot_number:slot.slot_number,billing_cycle:cycle,amount_minor:amount,currency:"USD",status:"pending_authorization",authorization_expires_at:expires}},201);
 }
 if(m==="GET"&&p==="/api/trials/me"){
