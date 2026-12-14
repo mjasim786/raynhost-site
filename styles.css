@@ -1409,7 +1409,7 @@ a:hover {
     radial-gradient(ellipse at 18% 42%,rgba(217,70,239,.22),transparent 30%),
     radial-gradient(ellipse at 78% 58%,rgba(6,182,212,.2),transparent 32%);
   filter:blur(16px);
-  animation:trialGlowDrift 6s ease-in-out infinite alternate;
+  animation:trialGlowDrift 12s ease-in-out infinite alternate;
 }
 .trial-announcement-card::after{
   content:"";
@@ -1422,15 +1422,15 @@ a:hover {
   pointer-events:none;
   transform:rotate(24deg);
   background:linear-gradient(90deg,transparent,rgba(255,255,255,.075),rgba(103,232,249,.12),transparent);
-  animation:trialShimmer 5.5s ease-in-out infinite;
+  animation:trialShimmer 12s ease-in-out infinite;
 }
 .trial-free-highlight{
   position:relative;
-  animation:trialFreePulse 3.2s ease-in-out infinite;
+  animation:trialFreePulse 6.5s ease-in-out infinite;
 }
 .trial-announcement-card .trial-eyebrow strong{
   box-shadow:0 0 18px rgba(217,70,239,.28);
-  animation:trialBadgeGlow 3.2s ease-in-out infinite;
+  animation:trialBadgeGlow 6.5s ease-in-out infinite;
 }
 .trial-announcement-actions .btn-primary{
   box-shadow:0 0 0 1px rgba(255,255,255,.08),0 8px 28px rgba(217,70,239,.22);
@@ -1445,17 +1445,17 @@ a:hover {
   to{transform:translate3d(3%, 2%, 0) scale(1.08)}
 }
 @keyframes trialShimmer{
-  0%,18%{left:-45%;opacity:0}
-  28%{opacity:1}
-  58%,100%{left:125%;opacity:0}
+  0%,28%{left:-45%;opacity:0}
+  38%{opacity:.85}
+  78%,100%{left:125%;opacity:0}
 }
 @keyframes trialFreePulse{
-  0%,100%{filter:drop-shadow(0 0 5px rgba(217,70,239,.16))}
-  50%{filter:drop-shadow(0 0 16px rgba(6,182,212,.42))}
+  0%,100%{filter:drop-shadow(0 0 6px rgba(217,70,239,.18))}
+  50%{filter:drop-shadow(0 0 14px rgba(6,182,212,.36))}
 }
 @keyframes trialBadgeGlow{
-  0%,100%{box-shadow:0 0 10px rgba(217,70,239,.2)}
-  50%{box-shadow:0 0 22px rgba(6,182,212,.38)}
+  0%,100%{box-shadow:0 0 11px rgba(217,70,239,.22)}
+  50%{box-shadow:0 0 19px rgba(6,182,212,.34)}
 }
 @media(prefers-reduced-motion:reduce){
   .trial-announcement-card::before,.trial-announcement-card::after,
