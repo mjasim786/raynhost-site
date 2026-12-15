@@ -541,6 +541,11 @@ a:hover {
   flex-shrink: 0;
 }
 
+/* Currency selector */
+.currency-select-wrap{display:flex;align-items:center;justify-content:center;gap:.7rem;flex-wrap:wrap;margin:0 auto 1.25rem;color:var(--text-soft);font-size:.9rem}
+.currency-select-wrap select{min-width:210px;padding:.65rem 2.2rem .65rem .85rem;border:1px solid var(--border);border-radius:.7rem;background:var(--surface);color:var(--text);font:inherit}
+.currency-note{color:var(--text-muted);font-size:.78rem}
+
 /* Pricing */
 .billing-toggle-wrap {
   display: flex;
