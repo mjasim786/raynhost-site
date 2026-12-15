@@ -45,7 +45,7 @@
           <p>Exclusive to the first 25 clients on our Starter Local plan. Choose monthly or annual billing; add a payment method and authorize the selected recurring price before your trial starts. You will not be charged during the 14-day trial.</p>
           <div class="trial-announcement-actions">
             <a href="/register.html" class="btn btn-primary btn-lg">Start Your Free 14-Day Trial</a>
-            <span>Cancel before day 15 to avoid the first charge. Monthly: $9/month · Annual: $90/year.</span>
+            <span id="trialOfferPriceNote">Cancel before day 15 to avoid the first charge. Monthly and annual prices are shown in your selected currency.</span>
           </div>
           <p class="trial-activation-note">Limited to one trial per customer. Automatic renewal begins after the trial at the billing cycle and price you authorize. The 30-day money-back guarantee on the first paid hosting purchase remains in effect.</p>
         </div>
@@ -200,6 +200,8 @@
           <h2>Simple, Transparent Shared Plans</h2>
           <p>Start small and upgrade anytime as your local traffic grows. Annual plans include 2 months free.</p>
         </div>
+
+        <div class="currency-select-wrap"><label for="currencySelector">Display currency</label><select id="currencySelector" aria-label="Choose display currency"></select><span class="currency-note">Fixed regional prices; not live exchange-rate conversions.</span></div>
 
         <div class="billing-toggle-wrap">
           <div class="billing-toggle" role="group" aria-label="Billing cycle">
