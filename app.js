@@ -36,7 +36,7 @@
   }
 
   function getDisplayMonthlyEquivalent(plan) {
-    if (currentBilling === "monthly") return plan.monthlyPrice;
+    if (currentBilling === "monthly") return getMonthlyPrice(plan);
     const annual = getAnnualTotal(plan);
     return Number((annual / 12).toFixed(2));
   }
