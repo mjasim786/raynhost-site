@@ -161,10 +161,11 @@
   function setupCurrencySelector() {
     const selector = document.getElementById("currencySelector");
     if (!selector) return;
-    currentCurrency = Intl.DateTimeFormat().resolvedOptions().timeZone === "Asia/Kolkata" ? "INR" : (config.currency.defaultCode || "USD");
+    const savedCurrency = localStorage.getItem("raynhost_currency");
+    currentCurrency = config.currencies.some((item) => item.code === savedCurrency) ? savedCurrency : (Intl.DateTimeFormat().resolvedOptions().timeZone === "Asia/Kolkata" ? "INR" : (config.currency.defaultCode || "USD"));
     selector.replaceChildren(...config.currencies.map((item) => { const option = document.createElement("option"); option.value = item.code; option.textContent = item.label; return option; }));
     selector.value = currentCurrency;
-    selector.addEventListener("change", () => { currentCurrency = selector.value; renderPricing(); updateTrialPriceNote(); });
+    selector.addEventListener("change", () => { currentCurrency = selector.value; localStorage.setItem("raynhost_currency", currentCurrency); renderPricing(); updateTrialPriceNote(); });
     updateTrialPriceNote();
   }
 
