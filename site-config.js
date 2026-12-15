@@ -17,12 +17,19 @@ window.SITE_CONFIG = {
     copyrightYear: new Date().getFullYear()
   },
 
-  currency: {
-    symbol: "$",
-    code: "USD",
-    annualDiscountMonthsFree: 2,
-    annualBadgeText: "Save 2 months free"
-  },
+  currency: { annualDiscountMonthsFree: 2, annualBadgeText: "Save 2 months free", defaultCode: "USD" },
+  currencies: [
+    { code: "INR", label: "INR — Indian Rupee", prices: { starter: 249, business: 499, managed: 999 } },
+    { code: "USD", label: "USD — US Dollar", prices: { starter: 9, business: 19, managed: 39 } },
+    { code: "EUR", label: "EUR — Euro", prices: { starter: 8.50, business: 17.99, managed: 36.99 } },
+    { code: "GBP", label: "GBP — British Pound", prices: { starter: 7.50, business: 15.99, managed: 31.99 } },
+    { code: "AUD", label: "AUD — Australian Dollar", prices: { starter: 13, business: 27, managed: 54 } },
+    { code: "CAD", label: "CAD — Canadian Dollar", prices: { starter: 12, business: 26, managed: 52 } },
+    { code: "SGD", label: "SGD — Singapore Dollar", prices: { starter: 12, business: 25, managed: 50 } },
+    { code: "JPY", label: "JPY — Japanese Yen", prices: { starter: 1350, business: 2850, managed: 5700 } },
+    { code: "CHF", label: "CHF — Swiss Franc", prices: { starter: 8, business: 17, managed: 34 } },
+    { code: "NZD", label: "NZD — New Zealand Dollar", prices: { starter: 15, business: 30, managed: 60 } }
+  ],
 
   plans: [
     {
@@ -91,7 +98,7 @@ window.SITE_CONFIG = {
     {
       question: "Who can claim the 14-day free hosting offer?",
       answer:
-        "The offer is limited to the first 25 eligible customers and applies only to Starter Local. You may choose monthly billing at $9/month or annual billing at $90/year. A valid payment method and recurring-payment authorization are required before activation. No hosting charge is collected during the 14-day trial. A pre-debit notification will be sent at least 24 hours before the first charge where required, with an opportunity to cancel. Unless you cancel before the trial ends, the selected amount is charged automatically and the subscription renews on the selected cycle."
+        "The offer is limited to the first 25 eligible customers and applies only to Starter Local. You may choose monthly or annual billing at the price shown in your selected currency. A valid payment method and recurring-payment authorization are required before activation. No hosting charge is collected during the 14-day trial. A pre-debit notification will be sent at least 24 hours before the first charge where required, with an opportunity to cancel. Unless you cancel before the trial ends, the selected amount is charged automatically and the subscription renews on the selected cycle."
     },
     {
       question: "Why don't you include email accounts on the hosting server?",
