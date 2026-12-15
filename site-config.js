@@ -21,14 +21,14 @@ window.SITE_CONFIG = {
   currencies: [
     { code: "INR", label: "INR — Indian Rupee", prices: { starter: 249, business: 499, managed: 999 } },
     { code: "USD", label: "USD — US Dollar", prices: { starter: 7, business: 15, managed: 29 } },
-    { code: "EUR", label: "EUR — Euro", prices: { starter: 8.50, business: 17.99, managed: 36.99 } },
-    { code: "GBP", label: "GBP — British Pound", prices: { starter: 7.50, business: 15.99, managed: 31.99 } },
-    { code: "AUD", label: "AUD — Australian Dollar", prices: { starter: 13, business: 27, managed: 54 } },
-    { code: "CAD", label: "CAD — Canadian Dollar", prices: { starter: 12, business: 26, managed: 52 } },
-    { code: "SGD", label: "SGD — Singapore Dollar", prices: { starter: 12, business: 25, managed: 50 } },
-    { code: "JPY", label: "JPY — Japanese Yen", prices: { starter: 1350, business: 2850, managed: 5700 } },
-    { code: "CHF", label: "CHF — Swiss Franc", prices: { starter: 8, business: 17, managed: 34 } },
-    { code: "NZD", label: "NZD — New Zealand Dollar", prices: { starter: 15, business: 30, managed: 60 } }
+    { code: "EUR", label: "EUR — Euro", prices: { starter: 7.50, business: 14.99, managed: 27.99 } },
+    { code: "GBP", label: "GBP — British Pound", prices: { starter: 6.50, business: 12.99, managed: 27.99 } },
+    { code: "AUD", label: "AUD — Australian Dollar", prices: { starter: 10, business: 22, managed: 42 } },
+    { code: "CAD", label: "CAD — Canadian Dollar", prices: { starter: 10, business: 21, managed: 40 } },
+    { code: "SGD", label: "SGD — Singapore Dollar", prices: { starter: 10, business: 20, managed: 39 } },
+    { code: "JPY", label: "JPY — Japanese Yen", prices: { starter: 1100, business: 2200, managed: 4400 } },
+    { code: "CHF", label: "CHF — Swiss Franc", prices: { starter: 7, business: 14, managed: 27 } },
+    { code: "NZD", label: "NZD — New Zealand Dollar", prices: { starter: 12, business: 24, managed: 47 } }
   ],
 
   plans: [
