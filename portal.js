@@ -12,7 +12,9 @@ const currencySelect=document.querySelector("#portal-currency");
 function defaultPortalCurrency(){return Intl.DateTimeFormat().resolvedOptions().timeZone==="Asia/Kolkata"?"INR":"USD"}
 let portalCurrency=defaultPortalCurrency(),portalPrices={};
 if(currencySelect){currencySelect.value=portalCurrency;currencySelect.addEventListener("change",()=>{portalCurrency=currencySelect.value;loadDashboard()})}
-function updateTrialPriceOptions(){const cycle=document.querySelector("#trial-cycle"),price=portalPrices.starter;if(!cycle||!price)return;cycle.querySelector('[value="monthly"]').textContent="Monthly — "+money(price,""+portalCurrency)+"/month after 14 days";cycle.querySelector('[value="annual"]').textContent="Yearly — "+money(price*10,portalCurrency)+"/year after 14 days"}
+function updateTrialPriceOptions(){const cycle=document.querySelector("#trial-cycle"),price=portalPrices.starter;if(!cycle||!price)return;cycle.querySelector('[value="monthly"]').textContent="Monthly — "+money(price,portalCurrency)+"/month after 14 days";cycle.querySelector('[value="annual"]').textContent="Yearly — "+money(price*10,portalCurrency)+"/year after 14 days"}
+function updateOrderPriceOptions(){const planId=document.querySelector("#order-plan")?.value,price=portalPrices[planId],cycle=document.querySelector("#billing-cycle");if(!cycle||!price)return;cycle.querySelector('[value="monthly"]').textContent="Monthly — "+money(price,portalCurrency)+"/month";cycle.querySelector('[value="annual"]').textContent="Annual — "+money(price*10,portalCurrency)+"/year (10 months price)"}
+document.querySelector("#order-plan")?.addEventListener("change",updateOrderPriceOptions);
 function make(tag,className,text){const node=document.createElement(tag);if(className)node.className=className;if(text!==undefined)node.textContent=text;return node}
 async function loadTrialStatus(){
  const section=document.querySelector("#starter-trial-section"),form=document.querySelector("#trial-form"),status=document.querySelector("#trial-status");if(!section||!form||!status)return;
@@ -67,7 +69,7 @@ async function loadDashboard(){
   showMessage(message,error.message,true);return;
  }
  try{
-  const planData=await api("plans?currency="+encodeURIComponent(portalCurrency));portalPrices=Object.fromEntries((planData.plans||[]).map(plan=>[plan.id,plan.monthly_amount]));updateTrialPriceOptions();renderPlans(planData.plans||[]);
+  const planData=await api("plans?currency="+encodeURIComponent(portalCurrency));portalPrices=Object.fromEntries((planData.plans||[]).map(plan=>[plan.id,plan.monthly_amount]));updateTrialPriceOptions();renderPlans(planData.plans||[]);updateOrderPriceOptions();
  }catch(error){
   document.querySelector("#plans").replaceChildren(make("p","","Hosting plans could not be loaded. Please refresh the page or try again later."));
   showMessage(message,"Plans: "+error.message,true);
