@@ -20,11 +20,12 @@
   </section>
   <section class="dashboard-section" id="starter-trial-section">
     <div class="section-heading"><div><h2>14-day FREE Starter WordPress hosting</h2><p>Limited to the first 25 eligible clients. Choose monthly or annual billing.</p></div></div>
+    <label for="portal-currency">Billing currency</label><select id="portal-currency" name="currency"><option value="INR">INR — Indian Rupee</option><option value="USD">USD — US Dollar</option><option value="EUR">EUR — Euro</option><option value="GBP">GBP — British Pound</option><option value="AUD">AUD — Australian Dollar</option><option value="CAD">CAD — Canadian Dollar</option><option value="SGD">SGD — Singapore Dollar</option><option value="JPY">JPY — Japanese Yen</option><option value="CHF">CHF — Swiss Franc</option><option value="NZD">NZD — New Zealand Dollar</option></select>
     <form id="trial-form" class="order-form">
       <label for="trial-cycle">After-trial billing</label>
       <select id="trial-cycle" name="billing_cycle" required>
-        <option value="monthly">Monthly — $9/month after 14 days</option>
-        <option value="annual">Yearly — $90/year after 14 days</option>
+        <option value="monthly">Monthly</option>
+        <option value="annual">Yearly — 10 months price</option>
       </select>
       <label class="check-label"><input id="trial-consent" name="consent" type="checkbox" required> I understand that I must add a payment method and authorize recurring billing through the payment provider before the trial can start. If I proceed after the 14-day trial, the selected price will be charged and renew automatically until cancelled. The existing 30-day refund policy applies from the first successful payment.</label>
       <button id="trial-submit" type="submit">Reserve my launch offer place</button>
