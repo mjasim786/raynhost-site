@@ -5,6 +5,7 @@
   if (!config) return;
 
   let currentBilling = "annual";
+  let currentCurrency = "USD";
 
   const checkIcon =
     '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>';
@@ -20,19 +21,24 @@
       .replace(/'/g, "&#39;");
   }
 
+  function getMonthlyPrice(plan) {
+    const item = config.currencies.find((entry) => entry.code === currentCurrency) || config.currencies.find((entry) => entry.code === "USD");
+    return Number(item?.prices?.[plan.id] ?? plan.monthlyPrice);
+  }
+
   function formatMoney(amount) {
-    return `${config.currency.symbol}${amount}`;
+    return new Intl.NumberFormat(undefined, { style: "currency", currency: currentCurrency, maximumFractionDigits: 2 }).format(amount);
   }
 
   function getAnnualTotal(plan) {
     const monthsCharged = Math.max(1, 12 - (config.currency.annualDiscountMonthsFree || 0));
-    return plan.monthlyPrice * monthsCharged;
+    return getMonthlyPrice(plan) * monthsCharged;
   }
 
   function getDisplayMonthlyEquivalent(plan) {
     if (currentBilling === "monthly") return plan.monthlyPrice;
     const annual = getAnnualTotal(plan);
-    return (annual / 12).toFixed(2).replace(/\.00$/, "");
+    return Number((annual / 12).toFixed(2));
   }
 
   function hydrateBrandText() {
@@ -89,12 +95,13 @@
 
     grid.innerHTML = config.plans
       .map((plan) => {
+        const monthlyPrice = getMonthlyPrice(plan);
         const displayPrice = getDisplayMonthlyEquivalent(plan);
         const annualTotal = getAnnualTotal(plan);
         const billingNote =
           currentBilling === "annual"
-            ? `Billed ${formatMoney(annualTotal)}/year (regularly ${formatMoney(plan.monthlyPrice * 12)}/yr)`
-            : `Billed ${formatMoney(plan.monthlyPrice)} month-to-month`;
+            ? `Billed ${formatMoney(annualTotal)}/year (regularly ${formatMoney(monthlyPrice * 12)}/yr)`
+            : `Billed ${formatMoney(monthlyPrice)} month-to-month`;
 
         const specsHtml = plan.specs
           .map((spec) => `<li>${checkIcon}<span>${escapeHtml(spec)}</span></li>`)
@@ -149,6 +156,22 @@
       btn.setAttribute("aria-expanded", String(!expanded));
       if (panel) panel.hidden = expanded;
     });
+  }
+
+  function setupCurrencySelector() {
+    const selector = document.getElementById("currencySelector");
+    if (!selector) return;
+    currentCurrency = Intl.DateTimeFormat().resolvedOptions().timeZone === "Asia/Kolkata" ? "INR" : (config.currency.defaultCode || "USD");
+    selector.replaceChildren(...config.currencies.map((item) => { const option = document.createElement("option"); option.value = item.code; option.textContent = item.label; return option; }));
+    selector.value = currentCurrency;
+    selector.addEventListener("change", () => { currentCurrency = selector.value; renderPricing(); updateTrialPriceNote(); });
+    updateTrialPriceNote();
+  }
+
+  function updateTrialPriceNote() {
+    const note = document.getElementById("trialOfferPriceNote");
+    const starter = config.plans.find((plan) => plan.id === "starter");
+    if (note && starter) { const monthly = getMonthlyPrice(starter); note.textContent = "Cancel before day 15 to avoid the first charge. Monthly: " + formatMoney(monthly) + "/month · Annual: " + formatMoney(monthly * 10) + "/year."; }
   }
 
   function setupBillingToggle() {
@@ -207,6 +230,7 @@
 
   document.addEventListener("DOMContentLoaded", () => {
     hydrateBrandText();
+    setupCurrencySelector();
     renderPricing();
     renderFaq();
     setupBillingToggle();
