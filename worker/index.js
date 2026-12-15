@@ -2,14 +2,14 @@ const SESSION_SECONDS=604800, CUSTOMER_IDLE_SECONDS=1800, VERIFY_SECONDS=86400, 
 const PRICE_BOOK={
  INR:{starter:24900,business:49900,managed:99900},
  USD:{starter:700,business:1500,managed:2900},
- EUR:{starter:850,business:1799,managed:3699},
- GBP:{starter:750,business:1599,managed:3199},
- AUD:{starter:1300,business:2700,managed:5400},
- CAD:{starter:1200,business:2600,managed:5200},
- SGD:{starter:1200,business:2500,managed:5000},
- JPY:{starter:1350,business:2850,managed:5700},
- CHF:{starter:800,business:1700,managed:3400},
- NZD:{starter:1500,business:3000,managed:6000}
+ EUR:{starter:750,business:1499,managed:2799},
+ GBP:{starter:650,business:1299,managed:2799},
+ AUD:{starter:1000,business:2200,managed:4200},
+ CAD:{starter:1000,business:2100,managed:4000},
+ SGD:{starter:1000,business:2000,managed:3900},
+ JPY:{starter:1100,business:2200,managed:4400},
+ CHF:{starter:700,business:1400,managed:2700},
+ NZD:{starter:1200,business:2400,managed:4700}
 };
 const CURRENCY_NAMES={INR:"Indian Rupee",USD:"US Dollar",EUR:"Euro",GBP:"British Pound",AUD:"Australian Dollar",CAD:"Canadian Dollar",SGD:"Singapore Dollar",JPY:"Japanese Yen",CHF:"Swiss Franc",NZD:"New Zealand Dollar"};
 const currencyScale=code=>code==="JPY"?1:100;
