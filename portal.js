@@ -7,7 +7,12 @@ async function post(path,data){return api(path,{method:"POST",headers:{"content-
 const token=new URLSearchParams(location.search).get("token");
 authForm?.addEventListener("submit",async event=>{event.preventDefault();authMessage.style.display="none";authSubmit.disabled=true;try{const data=Object.fromEntries(new FormData(authForm));const action=authForm.dataset.action;if(action==="reset-password")data.token=token;const result=await post(action,data);showMessage(authMessage,result.message||"Success.");if(action==="login")location.href="/portal.html"}catch(error){showMessage(authMessage,error.message,true)}finally{authSubmit.disabled=false}});
 if((location.pathname==="/verify-email.html"||location.pathname==="/verify-email")&&token){post("verify-email",{token}).then(data=>showMessage(document.querySelector("#message"),data.message)).catch(error=>showMessage(document.querySelector("#message"),error.message,true))}
-function money(minor,currency){return new Intl.NumberFormat(undefined,{style:"currency",currency}).format(minor/100)}
+function money(minor,currency){const scale=currency==="JPY"?1:100;return new Intl.NumberFormat(undefined,{style:"currency",currency}).format(minor/scale)}
+const currencySelect=document.querySelector("#portal-currency");
+function defaultPortalCurrency(){return Intl.DateTimeFormat().resolvedOptions().timeZone==="Asia/Kolkata"?"INR":"USD"}
+let portalCurrency=defaultPortalCurrency(),portalPrices={};
+if(currencySelect){currencySelect.value=portalCurrency;currencySelect.addEventListener("change",()=>{portalCurrency=currencySelect.value;loadDashboard()})}
+function updateTrialPriceOptions(){const cycle=document.querySelector("#trial-cycle"),price=portalPrices.starter;if(!cycle||!price)return;cycle.querySelector('[value="monthly"]').textContent="Monthly — "+money(price,""+portalCurrency)+"/month after 14 days";cycle.querySelector('[value="annual"]').textContent="Yearly — "+money(price*10,portalCurrency)+"/year after 14 days"}
 function make(tag,className,text){const node=document.createElement(tag);if(className)node.className=className;if(text!==undefined)node.textContent=text;return node}
 async function loadTrialStatus(){
  const section=document.querySelector("#starter-trial-section"),form=document.querySelector("#trial-form"),status=document.querySelector("#trial-status");if(!section||!form||!status)return;
@@ -47,7 +52,7 @@ document.querySelector("#trial-form")?.addEventListener("submit",async event=>{
  event.preventDefault();const form=event.currentTarget,button=form.querySelector("#trial-submit"),status=document.querySelector("#trial-status");
  if(button?.disabled)return;
  const cycle=new FormData(form).get("billing_cycle");if(button){button.disabled=true;button.textContent="Submitting request…"}status.textContent="Submitting your trial request…";
- try{const result=await post("trials/enroll",{plan_id:"starter",billing_cycle:cycle,consent:document.querySelector("#trial-consent").checked});status.textContent=result.message||"Trial request submitted.";await loadTrialStatus()}
+ try{const result=await post("trials/enroll",{plan_id:"starter",billing_cycle:cycle,currency:portalCurrency,consent:document.querySelector("#trial-consent").checked});status.textContent=result.message||"Trial request submitted.";await loadTrialStatus()}
  catch(error){status.textContent=error.message;if(button){button.disabled=false;button.textContent="Reserve my launch offer place"}}
 });
 async function loadDashboard(){
@@ -62,7 +67,7 @@ async function loadDashboard(){
   showMessage(message,error.message,true);return;
  }
  try{
-  const planData=await api("plans");renderPlans(planData.plans||[]);
+  const planData=await api("plans?currency="+encodeURIComponent(portalCurrency));portalPrices=Object.fromEntries((planData.plans||[]).map(plan=>[plan.id,plan.monthly_amount]));updateTrialPriceOptions();renderPlans(planData.plans||[]);
  }catch(error){
   document.querySelector("#plans").replaceChildren(make("p","","Hosting plans could not be loaded. Please refresh the page or try again later."));
   showMessage(message,"Plans: "+error.message,true);
@@ -130,7 +135,7 @@ function renderOrders(orders,invoices,customer){
  }
 }
 const orderForm=document.querySelector("#order-form");
-orderForm?.addEventListener("submit",async event=>{event.preventDefault();const button=document.querySelector("#submit-order"),message=document.querySelector("#dashboard-message");button.disabled=true;message.style.display="none";try{const form=new FormData(orderForm);const result=await post("orders",{plan_id:form.get("plan_id"),billing_cycle:form.get("billing_cycle"),domain_name:form.get("domain_name"),migration_required:form.get("migration_required")==="yes",customer_notes:form.get("customer_notes")});showMessage(message,result.message);orderForm.reset();await loadDashboard()}catch(error){showMessage(message,error.message,true)}finally{button.disabled=false}});
+orderForm?.addEventListener("submit",async event=>{event.preventDefault();const button=document.querySelector("#submit-order"),message=document.querySelector("#dashboard-message");button.disabled=true;message.style.display="none";try{const form=new FormData(orderForm);const result=await post("orders",{plan_id:form.get("plan_id"),billing_cycle:form.get("billing_cycle"),domain_name:form.get("domain_name"),migration_required:form.get("migration_required")==="yes",customer_notes:form.get("customer_notes"),currency:portalCurrency});showMessage(message,result.message);orderForm.reset();await loadDashboard()}catch(error){showMessage(message,error.message,true)}finally{button.disabled=false}});
 const passwordForm=document.querySelector("#password-form");
 passwordForm?.addEventListener("submit",async event=>{event.preventDefault();const button=document.querySelector("#change-password"),message=document.querySelector("#dashboard-message"),form=new FormData(passwordForm),current=form.get("current_password"),next=form.get("new_password"),confirm=form.get("confirm_password");if(next!==confirm){showMessage(message,"The new passwords do not match.",true);return}button.disabled=true;message.style.display="none";try{const result=await post("password/change",{current_password:current,new_password:next});showMessage(message,result.message);passwordForm.reset();setTimeout(()=>{location.href="/login.html"},1500)}catch(error){showMessage(message,error.message,true)}finally{button.disabled=false}});
 document.querySelector("#logout")?.addEventListener("click",async()=>{try{await post("logout",{})}finally{location.href="/login.html"}});
