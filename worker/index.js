@@ -1,7 +1,7 @@
 const SESSION_SECONDS=604800, CUSTOMER_IDLE_SECONDS=1800, VERIFY_SECONDS=86400, RESET_SECONDS=3600, PBKDF2_ITERATIONS=100000;
 const PRICE_BOOK={
  INR:{starter:24900,business:49900,managed:99900},
- USD:{starter:900,business:1900,managed:3900},
+ USD:{starter:700,business:1500,managed:2900},
  EUR:{starter:850,business:1799,managed:3699},
  GBP:{starter:750,business:1599,managed:3199},
  AUD:{starter:1300,business:2700,managed:5400},
