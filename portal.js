@@ -9,9 +9,9 @@ authForm?.addEventListener("submit",async event=>{event.preventDefault();authMes
 if((location.pathname==="/verify-email.html"||location.pathname==="/verify-email")&&token){post("verify-email",{token}).then(data=>showMessage(document.querySelector("#message"),data.message)).catch(error=>showMessage(document.querySelector("#message"),error.message,true))}
 function money(minor,currency){const scale=currency==="JPY"?1:100;return new Intl.NumberFormat(undefined,{style:"currency",currency}).format(minor/scale)}
 const currencySelect=document.querySelector("#portal-currency");
-function defaultPortalCurrency(){return Intl.DateTimeFormat().resolvedOptions().timeZone==="Asia/Kolkata"?"INR":"USD"}
+function defaultPortalCurrency(){const saved=localStorage.getItem("raynhost_currency");return ["INR","USD","EUR","GBP","AUD","CAD","SGD","JPY","CHF","NZD"].includes(saved)?saved:(Intl.DateTimeFormat().resolvedOptions().timeZone==="Asia/Kolkata"?"INR":"USD")}
 let portalCurrency=defaultPortalCurrency(),portalPrices={};
-if(currencySelect){currencySelect.value=portalCurrency;currencySelect.addEventListener("change",()=>{portalCurrency=currencySelect.value;loadDashboard()})}
+if(currencySelect){currencySelect.value=portalCurrency;currencySelect.addEventListener("change",()=>{portalCurrency=currencySelect.value;localStorage.setItem("raynhost_currency",portalCurrency);loadDashboard()})}
 function updateTrialPriceOptions(){const cycle=document.querySelector("#trial-cycle"),price=portalPrices.starter;if(!cycle||!price)return;cycle.querySelector('[value="monthly"]').textContent="Monthly — "+money(price,portalCurrency)+"/month after 14 days";cycle.querySelector('[value="annual"]').textContent="Yearly — "+money(price*10,portalCurrency)+"/year after 14 days"}
 function updateOrderPriceOptions(){const planId=document.querySelector("#order-plan")?.value,price=portalPrices[planId],cycle=document.querySelector("#billing-cycle");if(!cycle||!price)return;cycle.querySelector('[value="monthly"]').textContent="Monthly — "+money(price,portalCurrency)+"/month";cycle.querySelector('[value="annual"]').textContent="Annual — "+money(price*10,portalCurrency)+"/year (10 months price)"}
 document.querySelector("#order-plan")?.addEventListener("change",updateOrderPriceOptions);
