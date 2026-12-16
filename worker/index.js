@@ -193,6 +193,75 @@ if(m==="POST"&&p==="/api/trials/enroll"){
  await env.DB.prepare("INSERT INTO audit_events(id,actor_customer_id,actor_type,event_type,target_type,target_id,metadata_json,created_at) VALUES(?,?,'customer','trial_enrollment_requested','trial_enrollment',?,?,?)").bind(crypto.randomUUID(),customer.id,id,JSON.stringify({slot_number:slot.slot_number,billing_cycle:cycle,amount_minor:amount,currency,retry:!!existing}),now).run();
  return json({message:"Your launch-trial place is temporarily reserved for 30 minutes. Complete payment authorization when the secure provider checkout is available. Your 14-day trial has not started and no payment has been taken.",enrollment:{id,slot_number:slot.slot_number,billing_cycle:cycle,amount_minor:amount,currency,status:"pending_authorization",authorization_expires_at:expires}},201);
 }
+if(m==="POST"&&p==="/api/trials/cashfree-checkout"){
+ const customer=await me(req,env);if(!customer)return json({error:"Please sign in to continue."},401,getCookie(req)?{"set-cookie":clearCookie()}:{});
+ if(!env.CASHFREE_CLIENT_ID||!env.CASHFREE_CLIENT_SECRET)return json({error:"Cashfree Test credentials are not configured."},503);
+ const now=Math.floor(Date.now()/1000);
+ const enrollment=await env.DB.prepare("SELECT t.id,t.status,t.currency,t.amount_minor,t.billing_cycle,t.customer_phone,t.provider_subscription_ref,t.provider_session_ref,t.provider_session_expires_at,t.authorization_expires_at,c.email,c.full_name FROM trial_enrollments t JOIN customers c ON c.id=t.customer_id WHERE t.customer_id=? ORDER BY t.created_at DESC LIMIT 1").bind(customer.id).first();
+ if(!enrollment||enrollment.status!=="pending_authorization"||!enrollment.authorization_expires_at||enrollment.authorization_expires_at<=now)return json({error:"Your trial reservation has expired. Please reserve a new place before authorizing."},409);
+ if(enrollment.currency!=="INR")return json({error:"Cashfree eNACH authorization is currently available only for INR trial reservations."},400);
+ const phone=String(enrollment.customer_phone||"");
+ if(!/^[6-9][0-9]{9}$/.test(phone))return json({error:"Save a valid Indian mobile number before continuing."},400);
+ if(enrollment.provider_session_ref&&enrollment.provider_session_expires_at>now)return json({subscription_session_id:enrollment.provider_session_ref,environment:"sandbox",reused:true});
+ if(enrollment.provider_subscription_ref)return json({error:"A Cashfree authorization session already exists but has expired. Contact support so we can safely refresh it."},409);
+ const amount=minorToMajor(enrollment.amount_minor,"INR");
+ const subscriptionId="rh_"+enrollment.id.replace(/-/g,"");
+ const expiry=new Date(enrollment.authorization_expires_at*1000).toISOString();
+ const payload={
+  subscription_id:subscriptionId,
+  customer_details:{customer_name:String(enrollment.full_name||"RaynHost customer").slice(0,100),customer_email:enrollment.email,customer_phone:phone},
+  plan_details:{plan_name:"RaynHost Starter Local "+enrollment.billing_cycle,plan_type:"ON_DEMAND",plan_amount:amount,plan_max_amount:amount,plan_max_cycles:0,plan_currency:"INR",plan_note:"RaynHost 14-day Starter Local trial; first charge requires separate merchant initiation."},
+  authorization_details:{authorization_amount:0,authorization_amount_refund:false,payment_methods:["enach"]},
+  subscription_meta:{return_url:env.APP_ORIGIN+"/api/trials/cashfree-return",notification_channel:["EMAIL","SMS"],session_id_expiry:expiry}
+ };
+ let response,providerData;
+ try{
+  response=await fetch("https://sandbox.cashfree.com/pg/subscriptions",{method:"POST",headers:{"content-type":"application/json","accept":"application/json","x-api-version":"2025-01-01","x-client-id":env.CASHFREE_CLIENT_ID,"x-client-secret":env.CASHFREE_CLIENT_SECRET},body:JSON.stringify(payload)});
+  providerData=await response.json();
+ }catch(error){
+  console.error("Cashfree subscription creation request failed",{errorName:error?.name||"Error"});
+  return json({error:"Cashfree Test could not be reached. No trial has started."},502);
+ }
+ if(!response.ok||!providerData?.subscription_session_id||!providerData?.subscription_id){
+  const providerCode=String(providerData?.code||"").slice(0,80);
+  const providerMessage=String(providerData?.message||"").slice(0,220);
+  console.error("Cashfree subscription creation rejected",{httpStatus:response.status,providerCode});
+  return json({error:"Cashfree did not create the authorization session. No payment or trial was started.",provider_code:providerCode||undefined,provider_message:providerMessage||undefined},502);
+ }
+ const providerRef=String(providerData.subscription_id).slice(0,200);
+ const sessionRef=String(providerData.subscription_session_id).slice(0,1000);
+ const sessionExpiry=Math.min(enrollment.authorization_expires_at,now+1800);
+ const saved=await env.DB.prepare("UPDATE trial_enrollments SET provider_subscription_ref=?,provider_session_ref=?,provider_session_expires_at=?,updated_at=? WHERE id=? AND customer_id=? AND status='pending_authorization' AND provider_subscription_ref IS NULL AND authorization_expires_at>?").bind(providerRef,sessionRef,sessionExpiry,now,enrollment.id,customer.id,now).run();
+ if(Number(saved.meta?.changes||0)!==1){
+  console.error("Cashfree subscription created but enrollment could not be linked",{enrollmentId:enrollment.id,providerRef});
+  return json({error:"Cashfree created a session but RaynHost could not safely link it. Do not retry; contact support."},503);
+ }
+ await env.DB.prepare("INSERT INTO audit_events(id,actor_customer_id,actor_type,event_type,target_type,target_id,metadata_json,created_at) VALUES(?,?,'customer','cashfree.subscription_session_created','trial_enrollment',?,?,?)").bind(crypto.randomUUID(),customer.id,enrollment.id,JSON.stringify({provider:"cashfree",environment:"sandbox",payment_method:"enach",authorization_amount:0,currency:"INR"}),now).run();
+ return json({subscription_session_id:sessionRef,environment:"sandbox",reused:false});
+}
+if(m==="GET"&&p==="/api/trials/cashfree-status"){
+ const customer=await me(req,env);if(!customer)return json({error:"Please sign in to check authorization."},401,getCookie(req)?{"set-cookie":clearCookie()}:{});
+ if(!env.CASHFREE_CLIENT_ID||!env.CASHFREE_CLIENT_SECRET)return json({error:"Cashfree Test credentials are not configured."},503);
+ const enrollment=await env.DB.prepare("SELECT id,provider_subscription_ref,status FROM trial_enrollments WHERE customer_id=? ORDER BY created_at DESC LIMIT 1").bind(customer.id).first();
+ if(!enrollment?.provider_subscription_ref)return json({status:"not_started",trial_status:enrollment?.status||null});
+ let response,data;
+ try{
+  response=await fetch("https://sandbox.cashfree.com/pg/subscriptions/"+encodeURIComponent(enrollment.provider_subscription_ref),{headers:{"accept":"application/json","x-api-version":"2025-01-01","x-client-id":env.CASHFREE_CLIENT_ID,"x-client-secret":env.CASHFREE_CLIENT_SECRET}});
+  data=await response.json();
+ }catch{return json({error:"Could not verify the Cashfree authorization status yet."},502)}
+ if(!response.ok)return json({error:"Cashfree status check is temporarily unavailable.",http_status:response.status},502);
+ const authorizationStatus=String(data?.authorization_details?.authorization_status||"PENDING").toUpperCase();
+ return json({status:authorizationStatus,trial_status:enrollment.status,verified_by:"cashfree_api",trial_activation:"webhook_only"});
+}
+if(m==="POST"&&p==="/api/trials/cashfree-return"){
+ let form;try{form=await req.formData()}catch{return Response.redirect(env.APP_ORIGIN+"/portal.html?cashfree_return=invalid",303)}
+ const subscriptionId=String(form.get("subscriptionId")||"").slice(0,200);
+ if(subscriptionId){
+  const known=await env.DB.prepare("SELECT id FROM trial_enrollments WHERE provider='cashfree' AND provider_subscription_ref=?").bind(subscriptionId).first();
+  if(known)return Response.redirect(env.APP_ORIGIN+"/portal.html?cashfree_return=1",303);
+ }
+ return Response.redirect(env.APP_ORIGIN+"/portal.html?cashfree_return=unmatched",303);
+}
 if(m==="POST"&&p==="/api/trials/contact"){
  const customer=await me(req,env);if(!customer)return json({error:"Please sign in to update your trial contact details."},401,getCookie(req)?{"set-cookie":clearCookie()}:{});
  let d;try{d=await readBody(req)}catch{return json({error:"Invalid request"},400)}
