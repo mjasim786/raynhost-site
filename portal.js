@@ -27,6 +27,10 @@ async function loadTrialStatus(){
   const pendingFields=form.querySelectorAll(":scope > label, :scope > select, :scope > button, :scope > p.small:not(#trial-status)");
   pendingFields.forEach(node=>node.hidden=e.status==="pending_authorization");
   status.classList.toggle("trial-pending-highlight",e.status==="pending_authorization");
+  const contactSection=document.querySelector("#trial-contact-section"),contactInput=document.querySelector("#trial-phone"),contactButton=document.querySelector("#trial-contact-submit");
+  if(contactSection){contactSection.hidden=!(e.status==="pending_authorization"&&e.currency==="INR"&&!e.customer_phone);}
+  if(contactInput&&e.customer_phone)contactInput.value=e.customer_phone;
+  if(contactButton&&e.customer_phone)contactButton.textContent="Update mobile number";
   if(locked){
    const label=e.status==="pending_authorization"?"Reservation pending":e.status==="trialing"?"Trial active":"Offer already in progress";
    setFormState(true,label);
@@ -50,6 +54,12 @@ async function loadTrialStatus(){
   }
  }catch(error){setFormState(false,defaultButtonLabel);status.textContent="We couldn't load your launch-trial status: "+error.message+". Please refresh and try again."}
 }
+document.querySelector("#trial-contact-form")?.addEventListener("submit",async event=>{
+ event.preventDefault();const form=event.currentTarget,button=form.querySelector("#trial-contact-submit"),status=document.querySelector("#trial-contact-status");
+ if(button.disabled)return;button.disabled=true;button.textContent="Saving…";status.textContent="Saving your mobile number…";
+ try{const result=await post("trials/contact",{phone:new FormData(form).get("phone")});status.textContent=result.message||"Mobile number saved.";await loadTrialStatus()}
+ catch(error){status.textContent=error.message;button.disabled=false;button.textContent="Save mobile number"}
+});
 document.querySelector("#trial-form")?.addEventListener("submit",async event=>{
  event.preventDefault();const form=event.currentTarget,button=form.querySelector("#trial-submit"),status=document.querySelector("#trial-status");
  if(button?.disabled)return;
