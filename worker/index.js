@@ -220,7 +220,7 @@ if(m==="POST"&&p==="/api/trials/cashfree-checkout"){
   subscription_id:subscriptionId,
   customer_details:{customer_name:String(enrollment.full_name||"RaynHost customer").slice(0,100),customer_email:enrollment.email,customer_phone:phone},
   plan_details:{plan_name:"RaynHost Starter Local "+enrollment.billing_cycle,plan_type:"ON_DEMAND",plan_amount:amount,plan_max_amount:amount,plan_max_cycles:0,plan_currency:"INR",plan_note:"RaynHost 14-day Starter Local trial; first charge requires separate merchant initiation."},
-  authorization_details:{authorization_amount:0,authorization_amount_refund:false,payment_methods:["enach"]},
+  authorization_details:{authorization_amount:1,authorization_amount_refund:false,payment_methods:["enach"]},
   subscription_meta:{return_url:env.APP_ORIGIN+"/api/trials/cashfree-return",notification_channel:["EMAIL","SMS"],session_id_expiry:expiry}
  };
  let response,providerData;
@@ -246,7 +246,7 @@ if(m==="POST"&&p==="/api/trials/cashfree-checkout"){
   console.error("Cashfree subscription created but enrollment could not be linked",{enrollmentId:enrollment.id,providerRef});
   return json({error:"Cashfree created a session but RaynHost could not safely link it. Do not retry; contact support."},503);
  }
- await env.DB.prepare("INSERT INTO audit_events(id,actor_customer_id,actor_type,event_type,target_type,target_id,metadata_json,created_at) VALUES(?,?,'customer','cashfree.subscription_session_created','trial_enrollment',?,?,?)").bind(crypto.randomUUID(),customer.id,enrollment.id,JSON.stringify({provider:"cashfree",environment:"sandbox",payment_method:"enach",authorization_amount:0,currency:"INR"}),now).run();
+ await env.DB.prepare("INSERT INTO audit_events(id,actor_customer_id,actor_type,event_type,target_type,target_id,metadata_json,created_at) VALUES(?,?,'customer','cashfree.subscription_session_created','trial_enrollment',?,?,?)").bind(crypto.randomUUID(),customer.id,enrollment.id,JSON.stringify({provider:"cashfree",environment:"sandbox",payment_method:"enach",authorization_amount_parameter:1,expected_customer_authorization_charge:0,currency:"INR"}),now).run();
  return json({subscription_session_id:sessionRef,environment:"sandbox",reused:false});
 }
 if(m==="GET"&&p==="/api/trials/cashfree-status"){
