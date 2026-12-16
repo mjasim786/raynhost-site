@@ -289,11 +289,8 @@ CREATE TABLE IF NOT EXISTS trial_enrollments (
   slot_number INTEGER NOT NULL REFERENCES trial_offer_slots(slot_number),
   plan_id TEXT NOT NULL DEFAULT 'starter' CHECK (plan_id = 'starter'),
   billing_cycle TEXT NOT NULL CHECK (billing_cycle IN ('monthly', 'annual')),
-  amount_minor INTEGER NOT NULL CHECK (
-    (billing_cycle = 'monthly' AND amount_minor = 900) OR
-    (billing_cycle = 'annual' AND amount_minor = 9000)
-  ),
-  currency TEXT NOT NULL DEFAULT 'USD' CHECK (currency = 'USD'),
+  amount_minor INTEGER NOT NULL CHECK (amount_minor > 0),
+  currency TEXT NOT NULL DEFAULT 'USD' CHECK (length(currency) = 3 AND currency = upper(currency)),
   provider TEXT NOT NULL CHECK (provider IN ('cashfree', 'paypal')),
   provider_customer_ref TEXT,
   provider_subscription_ref TEXT,
