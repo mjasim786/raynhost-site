@@ -574,6 +574,29 @@ async function adminApi(req,env,p,m){
    const slots=rows.results||[];
    return json({claimed:slots.filter(x=>x.claimed_by_customer_id!==null).length,limit:25,slots});
   }
+  if(m==="POST"&&p==="/api/admin/trials/simulate"){
+   if(env.APP_ORIGIN!=="https://raynhost-portal-preview.mjcareer786.workers.dev")return json({error:"Trial simulation is disabled outside the RaynHost preview environment."},404);
+   if(!["owner","admin"].includes(a.role))return json({error:"You do not have permission to simulate trial authorization."},403);
+   let d;try{d=await readBody(req)}catch{return json({error:"Invalid request"},400)}
+   const id=String(d.enrollment_id||""),outcome=String(d.outcome||"");
+   if(!/^[0-9a-f-]{36}$/i.test(id)||!["success","failed","pending"].includes(outcome))return json({error:"Choose a valid pending enrollment and simulation result."},400);
+   const enrollment=await env.DB.prepare("SELECT id,customer_id,provider,provider_subscription_ref,status,trial_starts_at,billing_cycle FROM trial_enrollments WHERE id=?").bind(id).first();
+   if(!enrollment)return json({error:"Trial enrollment not found."},404);
+   if(enrollment.status!=="pending_authorization"||enrollment.trial_starts_at!==null)return json({error:"Only a pending authorization can be simulated. This enrollment may already have been processed."},409);
+   const now=Math.floor(Date.now()/1000),eventId=crypto.randomUUID();
+   if(outcome==="success"){
+    const trialEnd=now+1209600,authRef="PREVIEW-SIMULATED-"+eventId;
+    const result=await env.DB.batch([
+     env.DB.prepare("UPDATE trial_enrollments SET provider_authorization_ref=?,status='trialing',trial_starts_at=?,trial_ends_at=?,first_charge_at=?,first_charge_notice_sent_at=NULL,first_charge_notice_status='pending',next_billing_at=?,authorization_expires_at=NULL,updated_at=? WHERE id=? AND status='pending_authorization' AND trial_starts_at IS NULL").bind(authRef,now,trialEnd,trialEnd,trialEnd,now,id),
+     env.DB.prepare("INSERT INTO audit_events(id,actor_customer_id,actor_type,event_type,target_type,target_id,metadata_json,created_at) VALUES(?,NULL,'admin','trial.simulation_authorized','trial_enrollment',?,?,?)").bind(eventId,id,JSON.stringify({simulation:true,environment:"preview",provider:"cashfree",authorization_status:"SUCCESS",trial_starts_at:now,trial_ends_at:trialEnd}),now)
+    ]);
+    if(Number(result?.[0]?.meta?.changes||0)!==1)return json({error:"The enrollment changed before the simulation could be applied."},409);
+    return json({message:"Preview simulation succeeded. The selected enrollment is now marked trialing for 14 days. No Cashfree mandate or payment was created.",status:"trialing",trial_starts_at:now,trial_ends_at:trialEnd});
+   }
+   const eventType=outcome==="failed"?"trial.simulation_failed":"trial.simulation_pending";
+   await env.DB.prepare("INSERT INTO audit_events(id,actor_customer_id,actor_type,event_type,target_type,target_id,metadata_json,created_at) VALUES(?,NULL,'admin',?,'trial_enrollment',?,?,?)").bind(eventId,eventType,id,JSON.stringify({simulation:true,environment:"preview",provider:"cashfree",authorization_status:outcome==="failed"?"FAILED":"PENDING"}),now).run();
+   return json({message:outcome==="failed"?"Failure simulation recorded. The trial remains pending and was not activated.":"Pending simulation recorded. The trial remains pending and was not activated.",status:"pending_authorization"});
+  }
   if(m==="GET"&&p==="/api/admin/audit"){if(!["owner","admin"].includes(a.role))return json({error:"You do not have permission to view audit history."},403);const rows=await env.DB.prepare("SELECT e.id,e.actor_type,e.event_type,e.target_type,e.target_id,e.metadata_json,e.created_at,c.email AS actor_customer_email FROM audit_events e LEFT JOIN customers c ON c.id=e.actor_customer_id ORDER BY e.created_at DESC LIMIT 200").all();return json({events:rows.results||[]});}
  if(m==="POST"&&p==="/api/admin/order-status"){
   if(!["owner","admin"].includes(a.role))return json({error:"You do not have permission to update orders."},403);
