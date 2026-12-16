@@ -214,7 +214,8 @@ if(m==="POST"&&p==="/api/trials/cashfree-checkout"){
  if(enrollment.provider_session_ref&&enrollment.provider_session_expires_at>now)return json({subscription_session_id:enrollment.provider_session_ref,environment:"sandbox",reused:true});
  if(enrollment.provider_subscription_ref)return json({error:"A Cashfree authorization session already exists but has expired. Contact support so we can safely refresh it."},409);
  const amount=minorToMajor(enrollment.amount_minor,"INR");
- const subscriptionId="rh_"+enrollment.id.replace(/-/g,"");
+ const refreshAttempt=!!enrollment.provider_subscription_ref;
+ const subscriptionId="rh_"+enrollment.id.replace(/-/g,"")+"_"+crypto.randomUUID().replace(/-/g,"").slice(0,12);
  const expiry=new Date(enrollment.authorization_expires_at*1000).toISOString();
  const payload={
   subscription_id:subscriptionId,
@@ -241,12 +242,12 @@ if(m==="POST"&&p==="/api/trials/cashfree-checkout"){
  const providerRef=String(providerData.subscription_id).slice(0,200);
  const sessionRef=String(providerData.subscription_session_id).slice(0,1000);
  const sessionExpiry=Math.min(enrollment.authorization_expires_at,now+1800);
- const saved=await env.DB.prepare("UPDATE trial_enrollments SET provider_subscription_ref=?,provider_session_ref=?,provider_session_expires_at=?,updated_at=? WHERE id=? AND customer_id=? AND status='pending_authorization' AND provider_subscription_ref IS NULL AND authorization_expires_at>?").bind(providerRef,sessionRef,sessionExpiry,now,enrollment.id,customer.id,now).run();
+ const saved=await env.DB.prepare("UPDATE trial_enrollments SET provider_subscription_ref=?,provider_session_ref=?,provider_session_expires_at=?,updated_at=? WHERE id=? AND customer_id=? AND status='pending_authorization' AND provider_subscription_ref IS ? AND (provider_session_expires_at IS NULL OR provider_session_expires_at<=?) AND authorization_expires_at>?").bind(providerRef,sessionRef,sessionExpiry,now,enrollment.id,customer.id,enrollment.provider_subscription_ref||null,now,now).run();
  if(Number(saved.meta?.changes||0)!==1){
   console.error("Cashfree subscription created but enrollment could not be linked",{enrollmentId:enrollment.id,providerRef});
   return json({error:"Cashfree created a session but RaynHost could not safely link it. Do not retry; contact support."},503);
  }
- await env.DB.prepare("INSERT INTO audit_events(id,actor_customer_id,actor_type,event_type,target_type,target_id,metadata_json,created_at) VALUES(?,?,'customer','cashfree.subscription_session_created','trial_enrollment',?,?,?)").bind(crypto.randomUUID(),customer.id,enrollment.id,JSON.stringify({provider:"cashfree",environment:"sandbox",payment_method:"enach",authorization_amount_parameter:1,expected_customer_authorization_charge:0,currency:"INR"}),now).run();
+ await env.DB.prepare("INSERT INTO audit_events(id,actor_customer_id,actor_type,event_type,target_type,target_id,metadata_json,created_at) VALUES(?,?,'customer','cashfree.subscription_session_created','trial_enrollment',?,?,?)").bind(crypto.randomUUID(),customer.id,enrollment.id,JSON.stringify({provider:"cashfree",environment:"sandbox",payment_method:"enach",authorization_amount_parameter:1,expected_customer_authorization_charge:0,currency:"INR",session_refresh:refreshAttempt}),now).run();
  return json({subscription_session_id:sessionRef,environment:"sandbox",reused:false});
 }
 if(m==="GET"&&p==="/api/trials/cashfree-status"){
