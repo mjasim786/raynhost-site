@@ -278,6 +278,49 @@ async function adminApi(req,env,p,m){
   return jsonWithCookies({message:"MFA verified.",admin:{email:ch.email,name:ch.full_name,role:ch.role}},200,[adminCookie(t,28800),clearAdminChallengeCookie()]);
  }
  const a=await adminMe(req,env);if(!a)return json({error:"Administrator sign-in required."},401);
+ if(m==="POST"&&p==="/api/admin/cashfree/test-plan"){
+  if(!["owner","admin"].includes(a.role))return json({error:"You do not have permission to run Cashfree sandbox tests."},403);
+  if(!env.CASHFREE_CLIENT_ID||!env.CASHFREE_CLIENT_SECRET)return json({configured:false,created:false,message:"Cashfree sandbox credentials are not configured in this Worker."},503);
+  const plan={
+   plan_id:"raynhost-sandbox-plan-check-v1",
+   plan_name:"RaynHost Sandbox Connectivity Check",
+   plan_type:"PERIODIC",
+   plan_currency:"INR",
+   plan_recurring_amount:1,
+   plan_max_amount:1,
+   plan_max_cycles:1,
+   plan_intervals:1,
+   plan_interval_type:"MONTH",
+   plan_note:"Internal RaynHost sandbox API verification only. No customer subscription or payment."
+  };
+  let response,providerData={};
+  try{
+   response=await fetch("https://sandbox.cashfree.com/pg/plans",{
+    method:"POST",
+    headers:{
+     "x-client-id":env.CASHFREE_CLIENT_ID,
+     "x-client-secret":env.CASHFREE_CLIENT_SECRET,
+     "x-api-version":"2026-01-01",
+     "accept":"application/json",
+     "content-type":"application/json",
+     "x-request-id":crypto.randomUUID()
+    },
+    body:JSON.stringify(plan)
+   });
+   providerData=await response.json().catch(()=>({}));
+  }catch(error){
+   console.error("Cashfree sandbox plan creation request failed",{errorName:error?.name||"Error"});
+   return json({configured:true,created:false,result:"network_error",message:"Cashfree sandbox could not be reached. No provider response or credentials were logged."},502);
+  }
+  if(response.ok){
+   const now=Math.floor(Date.now()/1000);
+   await env.DB.prepare("INSERT INTO audit_events(id,actor_customer_id,actor_type,event_type,target_type,target_id,metadata_json,created_at) VALUES(?,NULL,'admin','cashfree.sandbox_plan_created','cashfree_plan',?,?,?)").bind(crypto.randomUUID(),plan.plan_id,JSON.stringify({environment:"sandbox",currency:"INR",recurring_amount:1,interval:"1 MONTH",test_only:true}),now).run();
+   return json({configured:true,created:true,result:"plan_created",http_status:response.status,plan:{plan_id:providerData.plan_id||plan.plan_id,plan_name:providerData.plan_name||plan.plan_name,plan_type:providerData.plan_type||plan.plan_type,plan_currency:providerData.plan_currency||plan.plan_currency,plan_recurring_amount:providerData.plan_recurring_amount??plan.plan_recurring_amount},message:"Sandbox test plan created. It is limited to one ₹1 monthly cycle. No customer subscription, mandate, or payment was created."});
+  }
+  const providerCode=String(providerData.code||providerData.type||"").slice(0,100);
+  const providerMessage=String(providerData.message||providerData.error_description||"").slice(0,300);
+  return json({configured:true,created:false,result:response.status===401||response.status===403?"authentication_failed":response.status===409?"already_exists":"provider_rejected",http_status:response.status,provider_code:providerCode||undefined,message:response.status===409?"The fixed sandbox test plan ID already exists. No duplicate plan was created.":providerMessage||"Cashfree rejected the sandbox plan request. Review the HTTP status and provider code; no subscription or payment was created."},response.status===401||response.status===403?502:400);
+ }
  if(m==="GET"&&p==="/api/admin/cashfree/connection-check"){
   if(!["owner","admin"].includes(a.role))return json({error:"You do not have permission to check payment provider connectivity."},403);
   if(!env.CASHFREE_CLIENT_ID||!env.CASHFREE_CLIENT_SECRET)return json({configured:false,connected:false,message:"Cashfree sandbox credentials are not configured in this Worker."},503);
