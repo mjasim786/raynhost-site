@@ -212,7 +212,6 @@ if(m==="POST"&&p==="/api/trials/cashfree-checkout"){
  const phone=String(enrollment.customer_phone||"");
  if(!/^[6-9][0-9]{9}$/.test(phone))return json({error:"Save a valid Indian mobile number before continuing."},400);
  if(enrollment.provider_session_ref&&enrollment.provider_session_expires_at>now)return json({subscription_session_id:enrollment.provider_session_ref,environment:"sandbox",reused:true});
- if(enrollment.provider_subscription_ref)return json({error:"A Cashfree authorization session already exists but has expired. Contact support so we can safely refresh it."},409);
  const amount=minorToMajor(enrollment.amount_minor,"INR");
  const refreshAttempt=!!enrollment.provider_subscription_ref;
  const subscriptionId="rh_"+enrollment.id.replace(/-/g,"")+"_"+crypto.randomUUID().replace(/-/g,"").slice(0,12);
