@@ -124,21 +124,33 @@ async function handleCashfreeWebhook(req,env){
  const now=Math.floor(Date.now()/1000);
  const summary=JSON.stringify({subscription_id:subscriptionId||null,authorization_status:authorizationStatus||null,payment_status:paymentStatus||null});
  const inserted=await env.DB.prepare("INSERT OR IGNORE INTO payment_webhook_events(id,provider,provider_event_id,event_type,signature_verified,processing_status,payload_summary,received_at) VALUES(?,'cashfree',?,?,1,'received',?,?)").bind(crypto.randomUUID(),eventKey,eventType||"UNKNOWN",summary,now).run();
- if(Number(inserted.meta?.changes||0)!==1)return json({received:true,duplicate:true});
+ if(Number(inserted.meta?.changes||0)!==1){
+  const prior=await env.DB.prepare("SELECT processing_status FROM payment_webhook_events WHERE provider='cashfree' AND provider_event_id=?").bind(eventKey).first();
+  if(!prior)return json({error:"Webhook event could not be recorded."},503);
+  if(["processed","ignored"].includes(prior.processing_status))return json({received:true,duplicate:true});
+  // A prior delivery may have stopped after recording the event. Retry processing
+  // received/failed rows instead of acknowledging and permanently losing the event.
+ }
  let outcome="ignored";
  if(eventType==="SUBSCRIPTION_AUTH_STATUS"&&subscriptionId&&["SUCCESS","ACTIVE"].includes(authorizationStatus)){
-  const enrollment=await env.DB.prepare("SELECT id,customer_id,billing_cycle FROM trial_enrollments WHERE provider='cashfree' AND provider_subscription_ref=? AND status='pending_authorization'").bind(subscriptionId).first();
+  const enrollment=await env.DB.prepare("SELECT id,billing_cycle FROM trial_enrollments WHERE provider='cashfree' AND provider_subscription_ref=? AND status='pending_authorization' AND trial_starts_at IS NULL").bind(subscriptionId).first();
   if(enrollment){
    const trialEnd=now+1209600;
    const authRef=String(data.payment_id||data.cf_payment_id||"").slice(0,200)||null;
-   const changed=await env.DB.prepare("UPDATE trial_enrollments SET provider_authorization_ref=COALESCE(?,provider_authorization_ref),status='trialing',trial_starts_at=?,trial_ends_at=?,first_charge_at=?,first_charge_notice_sent_at=NULL,first_charge_notice_status='pending',next_billing_at=?,authorization_expires_at=NULL,updated_at=? WHERE id=? AND provider='cashfree' AND provider_subscription_ref=? AND status='pending_authorization' AND trial_starts_at IS NULL").bind(authRef,now,trialEnd,trialEnd,trialEnd,now,enrollment.id,subscriptionId).run();
-   if(Number(changed.meta?.changes||0)===1){
-    await env.DB.prepare("INSERT INTO audit_events(id,actor_customer_id,actor_type,event_type,target_type,target_id,metadata_json,created_at) VALUES(?,NULL,'system','cashfree.subscription_authorized','trial_enrollment',?,?,?)").bind(crypto.randomUUID(),enrollment.id,JSON.stringify({provider:"cashfree",authorization_status:authorizationStatus,trial_starts_at:now,trial_ends_at:trialEnd,first_charge_at:trialEnd}),now).run();
-    outcome="processed";
-   }
+   const statements=[
+    env.DB.prepare("UPDATE trial_enrollments SET provider_authorization_ref=COALESCE(?,provider_authorization_ref),status='trialing',trial_starts_at=?,trial_ends_at=?,first_charge_at=?,first_charge_notice_sent_at=NULL,first_charge_notice_status='pending',next_billing_at=?,authorization_expires_at=NULL,updated_at=? WHERE id=? AND provider='cashfree' AND provider_subscription_ref=? AND status='pending_authorization' AND trial_starts_at IS NULL").bind(authRef,now,trialEnd,trialEnd,trialEnd,now,enrollment.id,subscriptionId),
+    env.DB.prepare("INSERT OR IGNORE INTO audit_events(id,actor_customer_id,actor_type,event_type,target_type,target_id,metadata_json,created_at) SELECT ?,NULL,'system','cashfree.subscription_authorized','trial_enrollment',?,?,? WHERE EXISTS (SELECT 1 FROM trial_enrollments WHERE id=? AND status='trialing' AND trial_starts_at=?)").bind(eventKey,enrollment.id,JSON.stringify({provider:"cashfree",authorization_status:authorizationStatus,trial_starts_at:now,trial_ends_at:trialEnd,first_charge_at:trialEnd}),now,enrollment.id,now)
+   ];
+   const results=await env.DB.batch(statements);
+   if(Number(results?.[0]?.meta?.changes||0)===1)outcome="processed";
+   else outcome="ignored";
   }
+ }else if(eventType==="SUBSCRIPTION_AUTH_STATUS"&&authorizationStatus==="FAILED"){
+  // Record failed authorization without starting a trial or freeing the slot;
+  // the customer may retry until the temporary reservation expires.
+  outcome="ignored";
  }
- await env.DB.prepare("UPDATE payment_webhook_events SET processing_status=?,processed_at=? WHERE provider='cashfree' AND provider_event_id=?").bind(outcome,now,eventKey).run();
+ await env.DB.prepare("UPDATE payment_webhook_events SET processing_status=?,processed_at=? WHERE provider='cashfree' AND provider_event_id=? AND processing_status IN ('received','failed')").bind(outcome,now,eventKey).run();
  return json({received:true,processed:outcome==="processed"});
 }
 
