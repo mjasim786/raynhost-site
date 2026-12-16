@@ -300,6 +300,8 @@ CREATE TABLE IF NOT EXISTS trial_enrollments (
   provider_authorization_ref TEXT,
   provider_payment_method_ref TEXT,
   customer_phone TEXT,
+  provider_session_ref TEXT,
+  provider_session_expires_at INTEGER,
   status TEXT NOT NULL DEFAULT 'pending_authorization' CHECK (
     status IN (
       'pending_authorization', 'authorized', 'trialing', 'active',
