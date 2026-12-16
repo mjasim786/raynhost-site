@@ -77,7 +77,7 @@ document.querySelector("#trial-checkout-button")?.addEventListener("click",async
   const cashfree=window.Cashfree({mode:"sandbox"});
   status.textContent="Opening Cashfree's secure authorization page…";
   console.info("[RaynHost Cashfree] Starting hosted checkout.",{environment:result.environment,reused:!!result.reused});
-  const checkoutResult=await cashfree.checkout({subsSessionId:result.subscription_session_id,redirectTarget:"_self"});
+  const checkoutResult=await cashfree.subscriptionsCheckout({subsSessionId:result.subscription_session_id,redirectTarget:"_self"});
   if(checkoutResult&&checkoutResult.error){
    const detail=String(checkoutResult.error.message||checkoutResult.error.code||"Cashfree returned a checkout error.");
    console.error("[RaynHost Cashfree] Checkout returned an error.",{message:detail,code:checkoutResult.error.code||null});
