@@ -27,7 +27,7 @@
         <option value="monthly">Monthly</option>
         <option value="annual">Yearly — 10 months price</option>
       </select>
-      <label class="check-label"><input id="trial-consent" name="consent" type="checkbox" required> I understand that recurring-payment authorization is required before the trial can start. No automatic post-trial charge is enabled in this preview workflow. Before any paid conversion, RaynHost will disclose the amount, schedule and renewal terms and explain how to cancel. The existing 30-day refund policy applies from the first successful payment.</label>
+      <label class="check-label"><input id="trial-consent" name="consent" type="checkbox" required> I understand that recurring-payment authorization is required before the trial can start. Cashfree requires a positive authorization amount in the API request, but confirms that eNACH authorization itself has a ₹0 customer charge. No automatic post-trial charge is enabled in this preview workflow. Before any paid conversion, RaynHost will disclose the amount, schedule and renewal terms and explain how to cancel. The existing 30-day refund policy applies from the first successful payment.</label>
       <button id="trial-submit" type="submit">Reserve my launch offer place</button>
       <p class="small">This request temporarily reserves a place for 30 minutes. It does not start your trial or charge you. Secure payment authorization will be added after provider sandbox integration is ready.</p>
       <p id="trial-status" class="small" role="status" aria-live="polite"></p>
@@ -44,7 +44,7 @@
     </div>
     <section id="trial-checkout-section" class="order-form" hidden>
       <h3>Authorize your recurring payment</h3>
-      <p class="small">Continue to Cashfree Test to set up an eNACH mandate. Authorization amount: ₹0. No payment is taken now. If authorization succeeds, your 14-day trial starts after RaynHost receives and verifies Cashfree's webhook. No hosting payment is taken now. Automatic post-trial charging is not enabled in this preview. RaynHost will explain the paid-conversion process and obtain any required authorization before a charge.</p>
+      <p class="small">Continue to Cashfree Test to set up an eNACH mandate. Cashfree requires a ₹1 authorization amount parameter in its API request; Cashfree confirms that the actual eNACH authorization charge to you is ₹0. No payment is taken now. If authorization succeeds, your 14-day trial starts after RaynHost receives and verifies Cashfree's webhook. No hosting payment is taken now. Automatic post-trial charging is not enabled in this preview. RaynHost will explain the paid-conversion process and obtain any required authorization before a charge.</p>
       <button id="trial-checkout-button" type="button">Continue to secure Cashfree authorization</button>
       <p id="trial-checkout-status" class="small" role="status" aria-live="polite"></p>
     </section>
