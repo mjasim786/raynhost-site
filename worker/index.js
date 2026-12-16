@@ -145,7 +145,7 @@ async function handleCashfreeWebhook(req,env){
    if(Number(results?.[0]?.meta?.changes||0)===1)outcome="processed";
    else outcome="ignored";
   }
- }else if(eventType==="SUBSCRIPTION_AUTH_STATUS"&&authorizationStatus==="FAILED"){
+ }else if(eventType==="SUBSCRIPTION_AUTH_STATUS"&&["FAILED","FAILURE"].includes(authorizationStatus)){
   // Record failed authorization without starting a trial or freeing the slot;
   // the customer may retry until the temporary reservation expires.
   outcome="ignored";
