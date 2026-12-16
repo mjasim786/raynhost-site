@@ -128,12 +128,24 @@ if(m==="POST"&&p==="/api/trials/enroll"){
  await env.DB.prepare("INSERT INTO audit_events(id,actor_customer_id,actor_type,event_type,target_type,target_id,metadata_json,created_at) VALUES(?,?,'customer','trial_enrollment_requested','trial_enrollment',?,?,?)").bind(crypto.randomUUID(),customer.id,id,JSON.stringify({slot_number:slot.slot_number,billing_cycle:cycle,amount_minor:amount,currency,retry:!!existing}),now).run();
  return json({message:"Your launch-trial place is temporarily reserved for 30 minutes. Complete payment authorization when the secure provider checkout is available. Your 14-day trial has not started and no payment has been taken.",enrollment:{id,slot_number:slot.slot_number,billing_cycle:cycle,amount_minor:amount,currency,status:"pending_authorization",authorization_expires_at:expires}},201);
 }
+if(m==="POST"&&p==="/api/trials/contact"){
+ const customer=await me(req,env);if(!customer)return json({error:"Please sign in to update your trial contact details."},401,getCookie(req)?{"set-cookie":clearCookie()}:{});
+ let d;try{d=await readBody(req)}catch{return json({error:"Invalid request"},400)}
+ const phone=String(d.phone||"").replace(/[\\s()+-]/g,"");
+ if(!/^[6-9][0-9]{9}$/.test(phone))return json({error:"Enter a valid 10-digit Indian mobile number."},400);
+ const now=Math.floor(Date.now()/1000);
+ const enrollment=await env.DB.prepare("SELECT id,slot_number FROM trial_enrollments WHERE customer_id=? AND status='pending_authorization' AND authorization_expires_at>? AND provider_subscription_ref IS NULL").bind(customer.id,now).first();
+ if(!enrollment)return json({error:"No active pending trial reservation is available for payment setup. Refresh your trial status."},409);
+ await env.DB.prepare("UPDATE trial_enrollments SET customer_phone=?,updated_at=? WHERE id=? AND customer_id=? AND status='pending_authorization' AND provider_subscription_ref IS NULL").bind(phone,now,enrollment.id,customer.id).run();
+ await env.DB.prepare("INSERT INTO audit_events(id,actor_customer_id,actor_type,event_type,target_type,target_id,metadata_json,created_at) VALUES(?,?,'customer','trial_contact_updated','trial_enrollment',?,?,?)").bind(crypto.randomUUID(),customer.id,enrollment.id,JSON.stringify({phone_country_code:"+91"}),now).run();
+ return json({saved:true,message:"Mobile number saved for your Cashfree mandate setup. No subscription or payment has been created."});
+}
 if(m==="GET"&&p==="/api/trials/me"){
  const customer=await me(req,env);if(!customer)return json({error:"Please sign in to view your trial."},401,getCookie(req)?{"set-cookie":clearCookie()}:{});
  const now=Math.floor(Date.now()/1000);
  await env.DB.prepare("UPDATE trial_enrollments SET status='expired',updated_at=? WHERE customer_id=? AND status='pending_authorization' AND authorization_expires_at<=?").bind(now,customer.id,now).run();
  await env.DB.prepare("UPDATE trial_offer_slots SET claimed_by_customer_id=NULL,claimed_at=NULL WHERE claimed_by_customer_id=? AND EXISTS (SELECT 1 FROM trial_enrollments t WHERE t.customer_id=? AND t.slot_number=trial_offer_slots.slot_number AND t.status IN ('expired','cancelled'))").bind(customer.id,customer.id).run();
- const enrollment=await env.DB.prepare("SELECT id,slot_number,plan_id,billing_cycle,amount_minor,currency,status,authorization_expires_at,trial_starts_at,trial_ends_at,next_billing_at,cancelled_at FROM trial_enrollments WHERE customer_id=? ORDER BY created_at DESC LIMIT 1").bind(customer.id).first();
+ const enrollment=await env.DB.prepare("SELECT id,slot_number,plan_id,billing_cycle,amount_minor,currency,status,customer_phone,authorization_expires_at,trial_starts_at,trial_ends_at,next_billing_at,cancelled_at FROM trial_enrollments WHERE customer_id=? ORDER BY created_at DESC LIMIT 1").bind(customer.id).first();
  return json({enrollment:enrollment||null});
 }
 if(m==="GET"&&p==="/api/plans"){const requested=(new URL(req.url).searchParams.get("currency")||"USD").toUpperCase(),currency=PRICE_BOOK[requested]?requested:"USD",prices=PRICE_BOOK[currency];return json({currency,currencies:Object.keys(PRICE_BOOK).map(code=>({code,name:CURRENCY_NAMES[code]})),plans:[
