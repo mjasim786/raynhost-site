@@ -286,7 +286,7 @@ INSERT OR IGNORE INTO trial_offer_slots(slot_number) VALUES
 CREATE TABLE IF NOT EXISTS trial_enrollments (
   id TEXT PRIMARY KEY,
   customer_id TEXT NOT NULL UNIQUE REFERENCES customers(id),
-  slot_number INTEGER NOT NULL UNIQUE REFERENCES trial_offer_slots(slot_number),
+  slot_number INTEGER NOT NULL REFERENCES trial_offer_slots(slot_number),
   plan_id TEXT NOT NULL DEFAULT 'starter' CHECK (plan_id = 'starter'),
   billing_cycle TEXT NOT NULL CHECK (billing_cycle IN ('monthly', 'annual')),
   amount_minor INTEGER NOT NULL CHECK (
