@@ -75,8 +75,24 @@ document.querySelector("#trial-checkout-button")?.addEventListener("click",async
   if(result.environment!=="sandbox"||!result.subscription_session_id)throw Error("Cashfree did not return a valid Test checkout session.");
   if(typeof window.Cashfree!=="function")throw Error("Cashfree Checkout SDK did not load. Refresh and try again.");
   const cashfree=window.Cashfree({mode:"sandbox"});
-  await cashfree.checkout({subsSessionId:result.subscription_session_id,redirectTarget:"_self"});
- }catch(error){status.textContent=error.message;button.disabled=false;button.textContent="Continue to secure Cashfree authorization"}
+  status.textContent="Opening Cashfree's secure authorization page…";
+  console.info("[RaynHost Cashfree] Starting hosted checkout.",{environment:result.environment,reused:!!result.reused});
+  const checkoutResult=await cashfree.checkout({subsSessionId:result.subscription_session_id,redirectTarget:"_self"});
+  if(checkoutResult&&checkoutResult.error){
+   const detail=String(checkoutResult.error.message||checkoutResult.error.code||"Cashfree returned a checkout error.");
+   console.error("[RaynHost Cashfree] Checkout returned an error.",{message:detail,code:checkoutResult.error.code||null});
+   status.textContent="Cashfree could not open the authorization page: "+detail;
+   button.disabled=false;button.textContent="Continue to secure Cashfree authorization";
+  }else{
+   console.info("[RaynHost Cashfree] Checkout call resolved.",{resultType:typeof checkoutResult});
+   status.textContent="Cashfree checkout was opened. If the authorization page is not visible, check whether your browser blocked a redirect or popup.";
+  }
+ }catch(error){
+  const detail=String(error&&error.message||"Unexpected checkout error");
+  console.error("[RaynHost Cashfree] Checkout launch failed.",{name:error&&error.name||"Error",message:detail,code:error&&error.code||null});
+  status.textContent="Cashfree checkout could not be opened: "+detail;
+  button.disabled=false;button.textContent="Continue to secure Cashfree authorization";
+ }
 });
 document.querySelector("#trial-form")?.addEventListener("submit",async event=>{
  event.preventDefault();const form=event.currentTarget,button=form.querySelector("#trial-submit"),status=document.querySelector("#trial-status");
