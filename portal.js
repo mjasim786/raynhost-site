@@ -31,6 +31,13 @@ async function loadTrialStatus(){
   if(contactSection){contactSection.hidden=!(e.status==="pending_authorization"&&e.currency==="INR"&&!e.customer_phone);}
   if(contactInput&&e.customer_phone)contactInput.value=e.customer_phone;
   if(contactButton&&e.customer_phone)contactButton.textContent="Update mobile number";
+  const checkoutSection=document.querySelector("#trial-checkout-section");
+  if(checkoutSection)checkoutSection.hidden=!(e.status==="pending_authorization"&&e.currency==="INR"&&!!e.customer_phone);
+  if(new URLSearchParams(location.search).get("cashfree_return")==="1"){
+   status.textContent="Cashfree returned you to RaynHost. We are checking the authorization; your trial starts only after Cashfree's verified webhook confirms it.";
+   try{const verification=await api("trials/cashfree-status");if(verification.status==="ACTIVE")status.textContent="Cashfree reports an active authorization. RaynHost is waiting for the signed webhook before starting your 14-day trial.";else status.textContent="Cashfree authorization status: "+verification.status+". Your trial has not started yet."}catch(error){status.textContent="We received Cashfree's return, but could not verify the status yet. Please refresh shortly."}
+   history.replaceState({},document.title,location.pathname);
+  }
   if(locked){
    const label=e.status==="pending_authorization"?"Reservation pending":e.status==="trialing"?"Trial active":"Offer already in progress";
    setFormState(true,label);
@@ -59,6 +66,17 @@ document.querySelector("#trial-contact-form")?.addEventListener("submit",async e
  if(button.disabled)return;button.disabled=true;button.textContent="Saving…";status.textContent="Saving your mobile number…";
  try{const result=await post("trials/contact",{phone:new FormData(form).get("phone")});status.textContent=result.message||"Mobile number saved.";await loadTrialStatus()}
  catch(error){status.textContent=error.message;button.disabled=false;button.textContent="Save mobile number"}
+});
+document.querySelector("#trial-checkout-button")?.addEventListener("click",async()=>{
+ const button=document.querySelector("#trial-checkout-button"),status=document.querySelector("#trial-checkout-status");
+ if(!button||button.disabled)return;button.disabled=true;button.textContent="Preparing secure checkout…";status.textContent="Creating your Cashfree Test authorization session…";
+ try{
+  const result=await post("trials/cashfree-checkout",{});
+  if(result.environment!=="sandbox"||!result.subscription_session_id)throw Error("Cashfree did not return a valid Test checkout session.");
+  if(typeof window.Cashfree!=="function")throw Error("Cashfree Checkout SDK did not load. Refresh and try again.");
+  const cashfree=window.Cashfree({mode:"sandbox"});
+  await cashfree.checkout({subsSessionId:result.subscription_session_id,redirectTarget:"_self"});
+ }catch(error){status.textContent=error.message;button.disabled=false;button.textContent="Continue to secure Cashfree authorization"}
 });
 document.querySelector("#trial-form")?.addEventListener("submit",async event=>{
  event.preventDefault();const form=event.currentTarget,button=form.querySelector("#trial-submit"),status=document.querySelector("#trial-status");
