@@ -33,6 +33,15 @@
       <p id="trial-status" class="small" role="status" aria-live="polite"></p>
     </form>
   </section>
+    <div id="trial-contact-section" hidden>
+      <form id="trial-contact-form" class="order-form">
+        <label for="trial-phone">Indian mobile number for Cashfree authorization</label>
+        <div class="phone-field"><span aria-hidden="true">+91</span><input id="trial-phone" name="phone" type="tel" inputmode="numeric" autocomplete="tel-national" pattern="[6-9][0-9]{9}" minlength="10" maxlength="10" placeholder="10-digit mobile number" required></div>
+        <button id="trial-contact-submit" type="submit">Save mobile number</button>
+        <p class="small">Used only to create your Cashfree recurring-payment authorization. Saving this number does not create a mandate or take a payment.</p>
+        <p id="trial-contact-status" class="small" role="status" aria-live="polite"></p>
+      </form>
+    </div>
   <div id="dashboard-message" class="msg" role="status" aria-live="polite"></div>
   <section class="dashboard-section">
     <div class="section-heading"><div><h2>WordPress Hosting plans</h2><p>Choose a plan to submit your hosting order. Annual billing includes two months free.</p></div></div>
