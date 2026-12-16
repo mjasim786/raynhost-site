@@ -278,6 +278,39 @@ async function adminApi(req,env,p,m){
   return jsonWithCookies({message:"MFA verified.",admin:{email:ch.email,name:ch.full_name,role:ch.role}},200,[adminCookie(t,28800),clearAdminChallengeCookie()]);
  }
  const a=await adminMe(req,env);if(!a)return json({error:"Administrator sign-in required."},401);
+ if(m==="GET"&&p==="/api/admin/cashfree/connection-check"){
+  if(!["owner","admin"].includes(a.role))return json({error:"You do not have permission to check payment provider connectivity."},403);
+  if(!env.CASHFREE_CLIENT_ID||!env.CASHFREE_CLIENT_SECRET)return json({configured:false,connected:false,message:"Cashfree sandbox credentials are not configured in this Worker."},503);
+  let response;
+  try{
+   response=await fetch("https://sandbox.cashfree.com/pg/subscriptions/raynhost-connectivity-check",{
+    method:"GET",
+    headers:{
+     "x-client-id":env.CASHFREE_CLIENT_ID,
+     "x-client-secret":env.CASHFREE_CLIENT_SECRET,
+     "x-api-version":"2026-01-01",
+     "accept":"application/json",
+     "x-request-id":crypto.randomUUID()
+    }
+   });
+  }catch(error){
+   console.error("Cashfree sandbox connectivity request failed",{errorName:error?.name||"Error"});
+   return json({configured:true,connected:false,result:"network_error",message:"The Cashfree sandbox could not be reached. No credentials or provider response were logged."},502);
+  }
+  const status=response.status;
+  const result=status===404?"credentials_accepted":status===401||status===403?"authentication_failed":"inconclusive";
+  return json({
+   configured:true,
+   connected:true,
+   http_status:status,
+   result,
+   message:status===404
+    ?"Cashfree sandbox is reachable and accepted the API credentials. The test subscription ID does not exist, as expected."
+    :status===401||status===403
+     ?"Cashfree sandbox is reachable, but it rejected the API credentials. Check that the saved keys are sandbox Payment Gateway keys."
+     :"Cashfree sandbox responded, but this non-existent-subscription probe was inconclusive. No subscription was created."
+  });
+ }
  if(m==="GET"&&p==="/api/admin/mfa/status")return json({enabled:!!a.mfa_enabled_at});
  if(m==="POST"&&p==="/api/admin/mfa/setup"){
   if(a.mfa_enabled_at)return json({error:"MFA is already enabled."},409);
