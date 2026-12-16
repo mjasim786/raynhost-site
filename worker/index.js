@@ -580,7 +580,7 @@ async function adminApi(req,env,p,m){
    let d;try{d=await readBody(req)}catch{return json({error:"Invalid request"},400)}
    const id=String(d.enrollment_id||""),outcome=String(d.outcome||"");
    if(!/^[0-9a-f-]{36}$/i.test(id)||!["success","failed","pending"].includes(outcome))return json({error:"Choose a valid pending enrollment and simulation result."},400);
-   const enrollment=await env.DB.prepare("SELECT id,customer_id,provider,provider_subscription_ref,status,trial_starts_at,billing_cycle FROM trial_enrollments WHERE id=?").bind(id).first();
+   const enrollment=await env.DB.prepare("SELECT t.id,t.customer_id,t.provider,t.provider_subscription_ref,t.status,t.trial_starts_at,t.billing_cycle,s.slot_number FROM trial_enrollments t LEFT JOIN trial_offer_slots s ON s.claimed_by_customer_id=t.customer_id WHERE t.id=?").bind(id).first();
    if(!enrollment)return json({error:"Trial enrollment not found."},404);
    if(enrollment.status!=="pending_authorization"||enrollment.trial_starts_at!==null)return json({error:"Only a pending authorization can be simulated. This enrollment may already have been processed."},409);
    const now=Math.floor(Date.now()/1000),eventId=crypto.randomUUID();
@@ -591,13 +591,13 @@ async function adminApi(req,env,p,m){
      env.DB.prepare("INSERT INTO audit_events(id,actor_customer_id,actor_type,event_type,target_type,target_id,metadata_json,created_at) SELECT ?,NULL,'admin','trial.simulation_authorized','trial_enrollment',?,?,? WHERE EXISTS (SELECT 1 FROM trial_enrollments WHERE id=? AND status='trialing' AND trial_starts_at=?)").bind(eventId,id,JSON.stringify({simulation:true,environment:"preview",provider:"cashfree",authorization_status:"SUCCESS",trial_starts_at:now,trial_ends_at:trialEnd}),now,id,now)
     ]);
     if(Number(result?.[0]?.meta?.changes||0)!==1)return json({error:"The enrollment changed before the simulation could be applied."},409);
-    return json({message:"Preview simulation succeeded. The selected enrollment is now marked trialing for 14 days. No Cashfree mandate or payment was created.",status:"trialing",trial_starts_at:now,trial_ends_at:trialEnd});
+    return json({message:"Preview simulation succeeded. The selected enrollment is now marked trialing for 14 days. No Cashfree mandate or payment was created.",status:"trialing",enrollment_id:id,slot_number:enrollment.slot_number,trial_starts_at:now,trial_ends_at:trialEnd});
    }
    const eventType=outcome==="failed"?"trial.simulation_failed":"trial.simulation_pending";
    const prior=await env.DB.prepare("SELECT id FROM audit_events WHERE actor_type='admin' AND event_type=? AND target_type='trial_enrollment' AND target_id=? AND json_extract(metadata_json,'$.simulation')=1 LIMIT 1").bind(eventType,id).first();
-   if(prior)return json({message:"This exact simulation was already recorded. The trial remains pending and no duplicate audit event was created.",status:"pending_authorization",duplicate:true});
+   if(prior)return json({message:"This exact simulation was already recorded. The trial remains pending and no duplicate audit event was created.",status:"pending_authorization",enrollment_id:id,slot_number:enrollment.slot_number,duplicate:true});
    await env.DB.prepare("INSERT INTO audit_events(id,actor_customer_id,actor_type,event_type,target_type,target_id,metadata_json,created_at) VALUES(?,NULL,'admin',?,'trial_enrollment',?,?,?)").bind(eventId,eventType,id,JSON.stringify({simulation:true,environment:"preview",provider:"cashfree",authorization_status:outcome==="failed"?"FAILED":"PENDING"}),now).run();
-   return json({message:outcome==="failed"?"Failure simulation recorded. The trial remains pending and was not activated.":"Pending simulation recorded. The trial remains pending and was not activated.",status:"pending_authorization"});
+   return json({message:outcome==="failed"?"Failure simulation recorded. The trial remains pending and was not activated.":"Pending simulation recorded. The trial remains pending and was not activated.",status:"pending_authorization",enrollment_id:id,slot_number:enrollment.slot_number});
   }
   if(m==="GET"&&p==="/api/admin/audit"){if(!["owner","admin"].includes(a.role))return json({error:"You do not have permission to view audit history."},403);const rows=await env.DB.prepare("SELECT e.id,e.actor_type,e.event_type,e.target_type,e.target_id,e.metadata_json,e.created_at,c.email AS actor_customer_email FROM audit_events e LEFT JOIN customers c ON c.id=e.actor_customer_id ORDER BY e.created_at DESC LIMIT 200").all();return json({events:rows.results||[]});}
  if(m==="POST"&&p==="/api/admin/order-status"){
