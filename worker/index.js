@@ -588,12 +588,14 @@ async function adminApi(req,env,p,m){
     const trialEnd=now+1209600,authRef="PREVIEW-SIMULATED-"+eventId;
     const result=await env.DB.batch([
      env.DB.prepare("UPDATE trial_enrollments SET provider_authorization_ref=?,status='trialing',trial_starts_at=?,trial_ends_at=?,first_charge_at=?,first_charge_notice_sent_at=NULL,first_charge_notice_status='pending',next_billing_at=?,authorization_expires_at=NULL,updated_at=? WHERE id=? AND status='pending_authorization' AND trial_starts_at IS NULL").bind(authRef,now,trialEnd,trialEnd,trialEnd,now,id),
-     env.DB.prepare("INSERT INTO audit_events(id,actor_customer_id,actor_type,event_type,target_type,target_id,metadata_json,created_at) VALUES(?,NULL,'admin','trial.simulation_authorized','trial_enrollment',?,?,?)").bind(eventId,id,JSON.stringify({simulation:true,environment:"preview",provider:"cashfree",authorization_status:"SUCCESS",trial_starts_at:now,trial_ends_at:trialEnd}),now)
+     env.DB.prepare("INSERT INTO audit_events(id,actor_customer_id,actor_type,event_type,target_type,target_id,metadata_json,created_at) SELECT ?,NULL,'admin','trial.simulation_authorized','trial_enrollment',?,?,? WHERE EXISTS (SELECT 1 FROM trial_enrollments WHERE id=? AND status='trialing' AND trial_starts_at=?)").bind(eventId,id,JSON.stringify({simulation:true,environment:"preview",provider:"cashfree",authorization_status:"SUCCESS",trial_starts_at:now,trial_ends_at:trialEnd}),now,id,now)
     ]);
     if(Number(result?.[0]?.meta?.changes||0)!==1)return json({error:"The enrollment changed before the simulation could be applied."},409);
     return json({message:"Preview simulation succeeded. The selected enrollment is now marked trialing for 14 days. No Cashfree mandate or payment was created.",status:"trialing",trial_starts_at:now,trial_ends_at:trialEnd});
    }
    const eventType=outcome==="failed"?"trial.simulation_failed":"trial.simulation_pending";
+   const prior=await env.DB.prepare("SELECT id FROM audit_events WHERE actor_type='admin' AND event_type=? AND target_type='trial_enrollment' AND target_id=? AND json_extract(metadata_json,'$.simulation')=1 LIMIT 1").bind(eventType,id).first();
+   if(prior)return json({message:"This exact simulation was already recorded. The trial remains pending and no duplicate audit event was created.",status:"pending_authorization",duplicate:true});
    await env.DB.prepare("INSERT INTO audit_events(id,actor_customer_id,actor_type,event_type,target_type,target_id,metadata_json,created_at) VALUES(?,NULL,'admin',?,'trial_enrollment',?,?,?)").bind(eventId,eventType,id,JSON.stringify({simulation:true,environment:"preview",provider:"cashfree",authorization_status:outcome==="failed"?"FAILED":"PENDING"}),now).run();
    return json({message:outcome==="failed"?"Failure simulation recorded. The trial remains pending and was not activated.":"Pending simulation recorded. The trial remains pending and was not activated.",status:"pending_authorization"});
   }
