@@ -42,6 +42,12 @@
         <p id="trial-contact-status" class="small" role="status" aria-live="polite"></p>
       </form>
     </div>
+    <section id="trial-checkout-section" class="order-form" hidden>
+      <h3>Authorize your recurring payment</h3>
+      <p class="small">Continue to Cashfree Test to set up an eNACH mandate. Authorization amount: ₹0. No payment is taken now. If authorization succeeds, your 14-day trial starts after RaynHost receives and verifies Cashfree's webhook. Your selected Starter price is requested only after the trial and a separate pre-debit notice.</p>
+      <button id="trial-checkout-button" type="button">Continue to secure Cashfree authorization</button>
+      <p id="trial-checkout-status" class="small" role="status" aria-live="polite"></p>
+    </section>
   <div id="dashboard-message" class="msg" role="status" aria-live="polite"></div>
   <section class="dashboard-section">
     <div class="section-heading"><div><h2>WordPress Hosting plans</h2><p>Choose a plan to submit your hosting order. Annual billing includes two months free.</p></div></div>
@@ -86,5 +92,7 @@
   <footer class="dashboard-footer"><a href="/">Back to RaynHost</a></footer>
 </main>
 <script src="/portal.js" defer></script>
+  <script src="https://sdk.cashfree.com/js/v3/cashfree.js"></script>
+  <script src="/portal.js"></script>
 </body>
 </html>
