@@ -84,8 +84,10 @@ document.querySelector("#trial-checkout-button")?.addEventListener("click",async
    status.textContent="Cashfree could not open the authorization page: "+detail;
    button.disabled=false;button.textContent="Continue to secure Cashfree authorization";
   }else{
-   console.info("[RaynHost Cashfree] Checkout call resolved.",{resultType:typeof checkoutResult});
-   status.textContent="Cashfree checkout was opened. If the authorization page is not visible, check whether your browser blocked a redirect or popup.";
+   const resultKeys=checkoutResult&&typeof checkoutResult==="object"?Object.keys(checkoutResult):[];
+   const redirectValue=checkoutResult&&checkoutResult.redirect;
+   console.info("[RaynHost Cashfree] Checkout call resolved.",{resultType:typeof checkoutResult,resultKeys,hasRedirect:!!redirectValue,redirectType:typeof redirectValue,hasError:!!(checkoutResult&&checkoutResult.error)});
+   status.textContent=redirectValue?"Cashfree returned a redirect instruction, but the browser has not navigated yet.":"Cashfree's SDK call completed without an error response. The authorization page has not been confirmed as opened.";
   }
  }catch(error){
   const detail=String(error&&error.message||"Unexpected checkout error");
