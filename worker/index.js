@@ -131,7 +131,7 @@ if(m==="POST"&&p==="/api/trials/enroll"){
 if(m==="POST"&&p==="/api/trials/contact"){
  const customer=await me(req,env);if(!customer)return json({error:"Please sign in to update your trial contact details."},401,getCookie(req)?{"set-cookie":clearCookie()}:{});
  let d;try{d=await readBody(req)}catch{return json({error:"Invalid request"},400)}
- const phone=String(d.phone||"").replace(/[\\s()+-]/g,"");
+ const phone=String(d.phone||"").replace(/[\s()+-]/g,"");
  if(!/^[6-9][0-9]{9}$/.test(phone))return json({error:"Enter a valid 10-digit Indian mobile number."},400);
  const now=Math.floor(Date.now()/1000);
  const enrollment=await env.DB.prepare("SELECT id,slot_number FROM trial_enrollments WHERE customer_id=? AND status='pending_authorization' AND authorization_expires_at>? AND provider_subscription_ref IS NULL").bind(customer.id,now).first();
