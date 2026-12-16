@@ -234,8 +234,9 @@ if(m==="POST"&&p==="/api/trials/cashfree-checkout"){
  if(!response.ok||!providerData?.subscription_session_id||!providerData?.subscription_id){
   const providerCode=String(providerData?.code||"").slice(0,80);
   const providerMessage=String(providerData?.message||"").slice(0,220);
-  console.error("Cashfree subscription creation rejected",{httpStatus:response.status,providerCode});
-  return json({error:"Cashfree did not create the authorization session. No payment or trial was started.",provider_code:providerCode||undefined,provider_message:providerMessage||undefined},502);
+  const requestId=String(response.headers.get("x-request-id")||"").slice(0,120);
+  console.error("Cashfree subscription creation rejected",{httpStatus:response.status,providerCode,requestId:requestId||undefined});
+  return json({error:"Cashfree did not create the authorization session. No payment or trial was started.",provider_code:providerCode||undefined,provider_message:providerMessage||undefined,request_id:requestId||undefined},502);
  }
  const providerRef=String(providerData.subscription_id).slice(0,200);
  const sessionRef=String(providerData.subscription_session_id).slice(0,1000);
