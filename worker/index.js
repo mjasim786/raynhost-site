@@ -347,7 +347,7 @@ async function adminApi(req,env,p,m){
  }
  if(m==="GET"&&p==="/api/admin/trials"){
    if(!["owner","admin"].includes(a.role))return json({error:"You do not have permission to view trial enrollments."},403);
-   const rows=await env.DB.prepare("SELECT s.slot_number,s.claimed_at,s.claimed_by_customer_id,c.full_name AS customer_name,c.email AS customer_email,t.id AS enrollment_id,t.billing_cycle,t.amount_minor,t.currency,t.provider,t.status,t.consented_at,t.trial_starts_at,t.trial_ends_at,t.first_charge_notice_status,t.next_billing_at,t.cancelled_at FROM trial_offer_slots s LEFT JOIN trial_enrollments t ON t.slot_number=s.slot_number LEFT JOIN customers c ON c.id=s.claimed_by_customer_id ORDER BY s.slot_number ASC").all();
+   const rows=await env.DB.prepare("SELECT s.slot_number,s.claimed_at,s.claimed_by_customer_id,c.full_name AS customer_name,c.email AS customer_email,t.id AS enrollment_id,t.billing_cycle,t.amount_minor,t.currency,t.provider,t.status,t.consented_at,t.trial_starts_at,t.trial_ends_at,t.first_charge_notice_status,t.next_billing_at,t.cancelled_at FROM trial_offer_slots s LEFT JOIN trial_enrollments t ON t.customer_id=s.claimed_by_customer_id AND t.status NOT IN ('expired','cancelled') LEFT JOIN customers c ON c.id=s.claimed_by_customer_id ORDER BY s.slot_number ASC").all();
    const slots=rows.results||[];
    return json({claimed:slots.filter(x=>x.claimed_by_customer_id!==null).length,limit:25,slots});
   }
