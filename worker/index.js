@@ -89,7 +89,60 @@ function invoicePdf(invoice){
  pdf+="trailer\n<< /Size "+(objects.length+1)+" /Root 1 0 R >>\nstartxref\n"+xref+"\n%%EOF";
  return new TextEncoder().encode(pdf);
 }
-async function api(req,env){const u=new URL(req.url),p=u.pathname,m=req.method;if(m==="GET"&&p==="/api/health")return json({ok:true,service:"raynhost-portal"});if(m==="OPTIONS")return new Response(null,{status:204,headers:{allow:"GET, POST, OPTIONS"}});if(m!=="GET"&&m!=="POST")return json({error:"Method not allowed"},405);if(m==="POST"&&(!req.headers.get("Origin")||req.headers.get("Origin")!==env.APP_ORIGIN))return json({error:"Origin rejected"},403);if(!env.DB)return json({error:"Database unavailable"},503);
+
+async function handleCashfreeWebhook(req,env){
+ if(!env.DB)return json({error:"Webhook database unavailable."},503);
+ if(!env.CASHFREE_WEBHOOK_SECRET)return json({error:"Cashfree webhook verification is not configured."},503);
+ const signature=req.headers.get("x-webhook-signature")||"";
+ const timestamp=req.headers.get("x-webhook-timestamp")||"";
+ if(!signature||!timestamp||timestamp.length>64)return json({error:"Missing webhook signature headers."},400);
+ const declared=req.headers.get("Content-Length");
+ if(declared!==null&&(!/^\\d+$/.test(declared)||Number(declared)>65536))return json({error:"Webhook payload too large."},413);
+ const raw=await req.text();
+ if(enc.encode(raw).byteLength>65536)return json({error:"Webhook payload too large."},413);
+ let expected;
+ try{
+  const key=await crypto.subtle.importKey("raw",enc.encode(env.CASHFREE_WEBHOOK_SECRET),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
+  const signed=await crypto.subtle.sign("HMAC",key,enc.encode(timestamp+raw));
+  expected=btoa(String.fromCharCode(...new Uint8Array(signed)));
+ }catch(error){
+  console.error("Cashfree webhook signature calculation failed",{errorName:error?.name||"Error"});
+  return json({error:"Webhook verification unavailable."},503);
+ }
+ let mismatch=expected.length^signature.length;
+ for(let i=0;i<Math.max(expected.length,signature.length);i++)mismatch|=(expected.charCodeAt(i)||0)^(signature.charCodeAt(i)||0);
+ if(mismatch!==0)return json({error:"Invalid webhook signature."},401);
+ let event;
+ try{event=JSON.parse(raw)}catch{return json({error:"Invalid webhook JSON."},400)}
+ if(!event||typeof event!=="object"||Array.isArray(event))return json({error:"Invalid webhook payload."},400);
+ const eventType=String(event.type||"").slice(0,100);
+ const data=event.data&&typeof event.data==="object"?event.data:{};
+ const subscriptionId=String(data.subscription_id||data.subscription_details?.subscription_id||"").slice(0,200);
+ const authorizationStatus=String(data.authorization_details?.authorization_status||"").toUpperCase().slice(0,40);
+ const paymentStatus=String(data.payment_status||"").toUpperCase().slice(0,40);
+ const eventKey=await hash(timestamp+"\\n"+raw);
+ const now=Math.floor(Date.now()/1000);
+ const summary=JSON.stringify({subscription_id:subscriptionId||null,authorization_status:authorizationStatus||null,payment_status:paymentStatus||null});
+ const inserted=await env.DB.prepare("INSERT OR IGNORE INTO payment_webhook_events(id,provider,provider_event_id,event_type,signature_verified,processing_status,payload_summary,received_at) VALUES(?,'cashfree',?,?,1,'received',?,?)").bind(crypto.randomUUID(),eventKey,eventType||"UNKNOWN",summary,now).run();
+ if(Number(inserted.meta?.changes||0)!==1)return json({received:true,duplicate:true});
+ let outcome="ignored";
+ if(eventType==="SUBSCRIPTION_AUTH_STATUS"&&subscriptionId&&["SUCCESS","ACTIVE"].includes(authorizationStatus)){
+  const enrollment=await env.DB.prepare("SELECT id,customer_id,billing_cycle FROM trial_enrollments WHERE provider='cashfree' AND provider_subscription_ref=? AND status='pending_authorization'").bind(subscriptionId).first();
+  if(enrollment){
+   const trialEnd=now+1209600;
+   const authRef=String(data.payment_id||data.cf_payment_id||"").slice(0,200)||null;
+   const changed=await env.DB.prepare("UPDATE trial_enrollments SET provider_authorization_ref=COALESCE(?,provider_authorization_ref),status='trialing',trial_starts_at=?,trial_ends_at=?,first_charge_at=?,first_charge_notice_sent_at=NULL,first_charge_notice_status='pending',next_billing_at=?,authorization_expires_at=NULL,updated_at=? WHERE id=? AND provider='cashfree' AND provider_subscription_ref=? AND status='pending_authorization' AND trial_starts_at IS NULL").bind(authRef,now,trialEnd,trialEnd,trialEnd,now,enrollment.id,subscriptionId).run();
+   if(Number(changed.meta?.changes||0)===1){
+    await env.DB.prepare("INSERT INTO audit_events(id,actor_customer_id,actor_type,event_type,target_type,target_id,metadata_json,created_at) VALUES(?,NULL,'system','cashfree.subscription_authorized','trial_enrollment',?,?,?)").bind(crypto.randomUUID(),enrollment.id,JSON.stringify({provider:"cashfree",authorization_status:authorizationStatus,trial_starts_at:now,trial_ends_at:trialEnd,first_charge_at:trialEnd}),now).run();
+    outcome="processed";
+   }
+  }
+ }
+ await env.DB.prepare("UPDATE payment_webhook_events SET processing_status=?,processed_at=? WHERE provider='cashfree' AND provider_event_id=?").bind(outcome,now,eventKey).run();
+ return json({received:true,processed:outcome==="processed"});
+}
+
+async function api(req,env){const u=new URL(req.url),p=u.pathname,m=req.method;if(m==="GET"&&p==="/api/health")return json({ok:true,service:"raynhost-portal"});if(m==="OPTIONS")return new Response(null,{status:204,headers:{allow:"GET, POST, OPTIONS"}});if(m!=="GET"&&m!=="POST")return json({error:"Method not allowed"},405);if(m==="POST"&&p==="/api/webhooks/cashfree")return handleCashfreeWebhook(req,env);if(m==="POST"&&(!req.headers.get("Origin")||req.headers.get("Origin")!==env.APP_ORIGIN))return json({error:"Origin rejected"},403);if(!env.DB)return json({error:"Database unavailable"},503);
 if(m==="POST"&&p==="/api/register"){let d;try{d=await readBody(req)}catch{return json({error:"Invalid request"},400)}const now=Math.floor(Date.now()/1000),ip=requestIp(req);if(!await enforceCustomerRateLimit(env,"register",[{type:"ip",value:ip,windowSeconds:900,maxAttempts:5}],now))return json({error:"Too many registration attempts. Please try again in 15 minutes."},429);const name=String(d.name||"").trim().slice(0,100),em=email(d.email),pw=d.password;if(name.length<2||!validEmail(em)||!validPassword(pw))return json({error:"Enter a valid name, email, and password of at least 12 characters."},400);if(!await enforceCustomerRateLimit(env,"register",[{type:"email",value:em,windowSeconds:3600,maxAttempts:3}],now))return json({message:"If this address can be registered, a verification email will be sent."},202);const id=crypto.randomUUID();try{await env.DB.prepare("INSERT INTO customers(id,email,password_hash,full_name,status,created_at,updated_at) VALUES(?,?,?,?, 'pending',?,?)").bind(id,em,await passwordHash(pw),name,now,now).run()}catch(error){console.error("RaynHost registration database insert failed",{errorName:error?.name||"Error",errorMessage:String(error?.message||"Unknown database error").slice(0,300)});return json({error:"Registration is temporarily unavailable. Please try again later."},500)}const t=await emailToken(env.DB,id,"verify_email",VERIFY_SECONDS);const link=env.APP_ORIGIN+"/verify-email.html?token="+encodeURIComponent(t);try{await sendEmail(env,em,"Verify your RaynHost account","<p>Hello "+esc(name)+",</p><p><a href='"+link+"'>Verify your email address</a></p><p>This link expires in 24 hours.</p>")}catch{await env.DB.prepare("DELETE FROM customers WHERE id=?").bind(id).run();return json({error:"Verification email could not be sent. Please try later."},503)}return json({message:"If this address can be registered, a verification email will be sent."},202);}
 if(m==="POST"&&p==="/api/verify-email"){let d;try{d=await readBody(req)}catch{return json({error:"Invalid request"},400)}const t=String(d.token||"");if(!/^[a-f0-9]{64}$/.test(t))return json({error:"Invalid or expired link"},400);const now=Math.floor(Date.now()/1000),r=await env.DB.prepare("UPDATE email_tokens SET consumed_at=? WHERE token_hash=? AND purpose='verify_email' AND consumed_at IS NULL AND expires_at>? RETURNING id,customer_id").bind(now,await hash(t),now).first();if(!r)return json({error:"Invalid or expired link"},400);await env.DB.prepare("UPDATE customers SET email_verified_at=?,status='active',updated_at=? WHERE id=? AND status='pending'").bind(now,now,r.customer_id).run();return json({message:"Email verified. You can now sign in."});}
 if(m==="POST"&&p==="/api/login"){let d;try{d=await readBody(req)}catch{return json({error:"Invalid request"},400)}const em=email(d.email),pw=String(d.password||"");if(!validEmail(em)||pw.length>128)return json({error:"Invalid credentials or email not verified"},401);const c=await env.DB.prepare("SELECT id,email,password_hash,status,email_verified_at FROM customers WHERE email=?").bind(em).first();if(!c||c.status!=="active"||!c.email_verified_at||!(await verifyPassword(pw,c.password_hash)))return json({error:"Invalid credentials or email not verified"},401);const t=await session(env.DB,c.id,c.password_hash);if(!t)return json({error:"Invalid credentials or email not verified"},401);const now=Math.floor(Date.now()/1000);await env.DB.prepare("UPDATE customers SET last_login_at=?,updated_at=? WHERE id=? AND password_hash=? AND status='active' AND email_verified_at IS NOT NULL").bind(now,now,c.id,c.password_hash).run();return json({customer:{email:c.email}},200,{"set-cookie":cookie(t,SESSION_SECONDS)});}
