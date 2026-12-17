@@ -1,3 +1,8 @@
+function setProfileAvatar(dataUrl){
+ const header=document.querySelector("#profile-avatar"),placeholder=document.querySelector("#profile-avatar-placeholder"),preview=document.querySelector("#profile-photo-preview");
+ if(header){if(dataUrl){header.src=dataUrl;header.hidden=false;if(placeholder)placeholder.hidden=true}else{header.removeAttribute("src");header.hidden=true;if(placeholder)placeholder.hidden=false}}
+ if(preview){if(dataUrl){preview.src=dataUrl;preview.hidden=false}else{preview.removeAttribute("src");preview.hidden=true}}
+}
 const authForm=document.querySelector("form[data-action]");
 const authMessage=document.querySelector("#message");
 const authSubmit=authForm?.querySelector("button");
@@ -119,6 +124,7 @@ async function loadDashboard(){
   document.querySelector("#welcome").textContent="Welcome, "+customer.name;
   document.querySelector("#email").textContent=customer.email;
   const profileName=document.querySelector("#profile-name");if(profileName)profileName.value=customer.name||"";
+  setProfileAvatar(customer.avatar||null);
  }catch(error){
   if(error.message.toLowerCase().includes("sign in")||error.message==="Not signed in"){location.href="/login.html";return}
   showMessage(message,error.message,true);return;
@@ -206,6 +212,25 @@ profileForm?.addEventListener("submit",async event=>{
   status.textContent=result.message||"Profile name updated.";
  }catch(error){status.textContent=error.message;status.classList.add("error");}
  finally{button.disabled=false;button.textContent="Save profile name";}
+});
+const photoInput=document.querySelector("#profile-photo"),photoButton=document.querySelector("#save-profile-photo");
+photoButton?.addEventListener("click",async()=>{
+ const status=document.querySelector("#profile-photo-status"),file=photoInput?.files?.[0];
+ if(!file){status.textContent="Choose a photo first.";return}
+ if(!["image/jpeg","image/png","image/webp"].includes(file.type)){status.textContent="Choose a JPG, PNG or WebP image.";status.classList.add("error");return}
+ if(file.size>8*1024*1024){status.textContent="Choose an image smaller than 8 MB.";status.classList.add("error");return}
+ photoButton.disabled=true;photoButton.textContent="Preparing…";status.textContent="Resizing your photo securely in this browser.";
+ try{
+  const bitmap=await createImageBitmap(file),scale=Math.min(1,512/Math.max(bitmap.width,bitmap.height)),canvas=document.createElement("canvas");
+  canvas.width=Math.max(1,Math.round(bitmap.width*scale));canvas.height=Math.max(1,Math.round(bitmap.height*scale));
+  const ctx=canvas.getContext("2d");ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);bitmap.close();
+  let blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/webp",0.82));
+  if(!blob||blob.size>220000)blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/jpeg",0.68));
+  if(!blob||blob.size>220000)throw Error("This photo cannot be compressed below 220 KB. Please choose another image.");
+  const dataUrl=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(Error("Could not read the selected photo."));reader.readAsDataURL(blob)});
+  const result=await post("profile/avatar",{data_url:dataUrl});setProfileAvatar(result.customer.avatar);photoInput.value="";status.textContent=result.message||"Profile photo updated.";
+ }catch(error){status.textContent=error.message;status.classList.add("error")}
+ finally{photoButton.disabled=false;photoButton.textContent="Upload profile photo"}
 });
 const passwordForm=document.querySelector("#password-form");
 passwordForm?.addEventListener("submit",async event=>{event.preventDefault();const button=document.querySelector("#change-password"),message=document.querySelector("#dashboard-message"),form=new FormData(passwordForm),current=form.get("current_password"),next=form.get("new_password"),confirm=form.get("confirm_password");if(next!==confirm){showMessage(message,"The new passwords do not match.",true);return}button.disabled=true;message.style.display="none";try{const result=await post("password/change",{current_password:current,new_password:next});showMessage(message,result.message);passwordForm.reset();setTimeout(()=>{location.href="/login.html"},1500)}catch(error){showMessage(message,error.message,true)}finally{button.disabled=false}});
