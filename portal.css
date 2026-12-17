@@ -36,3 +36,15 @@
 .profile-popover .order-form label{margin-top:8px}
 .profile-popover .order-form button{margin-top:14px}
 @media(max-width:520px){.dashboard-header{align-items:center}.header-actions{gap:8px}.profile-popover{position:fixed;top:88px;right:18px;width:calc(100vw - 36px);max-width:420px}}
+
+
+/* Profile photo upload and circular account avatar */
+.profile-icon{overflow:hidden;padding:0}
+.profile-icon img{width:100%;height:100%;object-fit:cover;border-radius:50%}
+.profile-icon img[hidden],.profile-photo-editor img[hidden]{display:none}
+.profile-photo-editor{display:grid;gap:8px;padding:14px;background:#08070d;border:1px solid var(--line);border-radius:12px;margin-bottom:14px}
+.profile-photo-editor label{margin:0}
+.profile-photo-editor input{font-size:13px;padding:10px}
+.profile-photo-editor img{width:76px;height:76px;object-fit:cover;border-radius:50%;border:2px solid #a855f7}
+.profile-photo-editor button{width:auto;justify-self:start;margin:4px 0 0}
+.profile-photo-editor p{margin:0}
