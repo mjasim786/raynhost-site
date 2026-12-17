@@ -468,7 +468,7 @@ async function adminApi(req,env,p,m){
   const providerMessage=String(providerData.message||providerData.error_description||"").slice(0,300);
   return json({configured:true,created:false,result:response.status===401||response.status===403?"authentication_failed":response.status===409?"already_exists":"provider_rejected",http_status:response.status,provider_code:providerCode||undefined,message:response.status===409?"The fixed sandbox test plan ID already exists. No duplicate plan was created.":providerMessage||"Cashfree rejected the sandbox plan request. Review the HTTP status and provider code; no subscription or payment was created."},response.status===401||response.status===403?502:400);
  }
- if((m==="POST"||m==="GET")&&p==="/api/admin/cashfree/test-subscription"){
+ if(m==="POST"&&p==="/api/admin/cashfree/test-subscription"){
   if(env.APP_ORIGIN!=="https://raynhost-portal-preview.mjcareer786.workers.dev")return json({error:"Cashfree subscription test is disabled outside the RaynHost preview environment."},404);
   if(!["owner","admin"].includes(a.role))return json({error:"You do not have permission to run Cashfree sandbox tests."},403);
   if(!env.CASHFREE_CLIENT_ID||!env.CASHFREE_CLIENT_SECRET)return json({configured:false,created:false,message:"Cashfree sandbox credentials are not configured in this Worker."},503);
