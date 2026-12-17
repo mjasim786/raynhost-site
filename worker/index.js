@@ -133,8 +133,8 @@ async function handleCashfreeWebhook(req,env){
  }
  let outcome="ignored";
  if(eventType==="SUBSCRIPTION_AUTH_STATUS"&&subscriptionId&&["SUCCESS","ACTIVE"].includes(authorizationStatus)){
-  const enrollment=await env.DB.prepare("SELECT id,billing_cycle FROM trial_enrollments WHERE provider='cashfree' AND provider_subscription_ref=? AND status='pending_authorization' AND trial_starts_at IS NULL").bind(subscriptionId).first();
-  if(enrollment){
+  const enrollment=await env.DB.prepare("SELECT id,billing_cycle,authorization_expires_at FROM trial_enrollments WHERE provider='cashfree' AND provider_subscription_ref=? AND status='pending_authorization' AND trial_starts_at IS NULL").bind(subscriptionId).first();
+  if(enrollment&&Number(enrollment.authorization_expires_at)>now){
    const trialEnd=now+1209600;
    const authRef=String(data.payment_id||data.cf_payment_id||"").slice(0,200)||null;
    const statements=[
