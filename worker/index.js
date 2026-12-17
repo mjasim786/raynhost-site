@@ -505,7 +505,14 @@ async function adminApi(req,env,p,m){
    if(existingPlan.plan_id&&existingPlan.plan_id!==planId)return json({configured:true,created:false,result:"subscription_id_conflict",message:"The fixed test subscription ID already exists but is linked to a different plan. No new subscription was created."},409);
    return json({configured:true,created:false,already_exists:true,result:"subscription_already_exists",subscription:{subscription_id:existingData.subscription_id||subscriptionId,cf_subscription_id:existingData.cf_subscription_id||null,subscription_status:existingData.subscription_status||"unknown",plan_id:existingPlan.plan_id||planId,plan_currency:existingPlan.plan_currency||planData.plan_currency||"INR",plan_recurring_amount:existingPlan.plan_recurring_amount??planData.plan_recurring_amount??1},message:"The RaynHost sandbox test subscription already exists. No duplicate was created and checkout was not opened."});
   }
-  if(existingResponse.status!==404)return json({configured:true,created:false,result:"subscription_lookup_failed",http_status:existingResponse.status,provider_code:String(existingData.code||existingData.type||"").slice(0,100)||undefined,message:String(existingData.message||"Cashfree could not confirm whether the test subscription already exists. No create request was sent.").slice(0,300)},existingResponse.status===401||existingResponse.status===403?502:400);
+  const lookupCode=String(existingData.code||existingData.type||"").trim().toLowerCase();
+  const lookupMessage=String(existingData.message||existingData.error_description||"").trim().toLowerCase();
+  const subscriptionConfirmedMissing=existingResponse.status===404||
+   lookupCode==="subscription_does_not_exist"||
+   lookupCode==="subscription_not_found"||
+   lookupMessage.includes("subscription does not exist for given subreferenceid")||
+   lookupMessage.includes("subscription does not exist for the given subreferenceid");
+  if(!subscriptionConfirmedMissing)return json({configured:true,created:false,result:"subscription_lookup_failed",http_status:existingResponse.status,provider_code:String(existingData.code||existingData.type||"").slice(0,100)||undefined,message:String(existingData.message||"Cashfree could not confirm whether the test subscription already exists. No create request was sent.").slice(0,300)},existingResponse.status===401||existingResponse.status===403?502:400);
   const payload={
    subscription_id:subscriptionId,
    customer_details:{customer_name:"RaynHost Sandbox Test",customer_email:"john@dummy.com",customer_phone:"9908730221"},
