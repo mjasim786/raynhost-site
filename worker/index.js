@@ -145,10 +145,19 @@ async function handleCashfreeWebhook(req,env){
    if(Number(results?.[0]?.meta?.changes||0)===1)outcome="processed";
    else outcome="ignored";
   }
- }else if(eventType==="SUBSCRIPTION_AUTH_STATUS"&&["FAILED","FAILURE"].includes(authorizationStatus)){
-  // Record failed authorization without starting a trial or freeing the slot;
-  // the customer may retry until the temporary reservation expires.
-  outcome="ignored";
+ }else if(eventType==="SUBSCRIPTION_AUTH_STATUS"&&["FAILED","FAILURE"].includes(authorizationStatus)&&subscriptionId){
+  const enrollment=await env.DB.prepare("SELECT id,customer_id,slot_number,authorization_expires_at FROM trial_enrollments WHERE provider='cashfree' AND provider_subscription_ref=? AND status='pending_authorization' AND trial_starts_at IS NULL").bind(subscriptionId).first();
+  if(enrollment){
+   const failedStatus=Number(enrollment.authorization_expires_at)>now?"payment_failed":"expired";
+   const changed=await env.DB.prepare("UPDATE trial_enrollments SET status=?,authorization_expires_at=NULL,provider_session_ref=NULL,provider_session_expires_at=NULL,updated_at=? WHERE id=? AND status='pending_authorization' AND trial_starts_at IS NULL").bind(failedStatus,now,enrollment.id).run();
+   if(Number(changed.meta?.changes||0)===1){
+    await env.DB.batch([
+     env.DB.prepare("UPDATE trial_offer_slots SET claimed_by_customer_id=NULL,claimed_at=NULL WHERE slot_number=? AND claimed_by_customer_id=?").bind(enrollment.slot_number,enrollment.customer_id),
+     env.DB.prepare("INSERT INTO audit_events(id,actor_customer_id,actor_type,event_type,target_type,target_id,metadata_json,created_at) VALUES(?,NULL,'system','cashfree.subscription_authorization_failed','trial_enrollment',?,?,?)").bind(crypto.randomUUID(),enrollment.id,JSON.stringify({provider:"cashfree",authorization_status:authorizationStatus,reservation_status:failedStatus}),now)
+    ]);
+    outcome="processed";
+   }
+  }
  }
  await env.DB.prepare("UPDATE payment_webhook_events SET processing_status=?,processed_at=? WHERE provider='cashfree' AND provider_event_id=? AND processing_status IN ('received','failed')").bind(outcome,now,eventKey).run();
  return json({received:true,processed:outcome==="processed"});
@@ -213,7 +222,7 @@ if(m==="POST"&&p==="/api/trials/enroll"){
  const consentText="I request a 14-day Starter Local WordPress hosting trial for the first 25 eligible clients. I understand that payment details and recurring-payment authorization must be completed with the payment provider before the trial can begin. The selected plan price is "+minorToMajor(amount,currency)+" "+currency+" "+(cycle==="monthly"?"monthly":"annually")+", but no automatic post-trial hosting charge is enabled in the current RaynHost preview workflow. The end of the trial does not by itself authorize a charge. Before any paid conversion, RaynHost will disclose the amount, schedule and renewal terms, explain how to cancel, obtain any required customer authorization, and provide any required pre-debit notice. The existing 30-day refund policy applies from the first successful paid charge.";
  const consentHash=await hash(consentText);
  const existing=await env.DB.prepare("SELECT id,status,slot_number FROM trial_enrollments WHERE customer_id=?").bind(customer.id).first();
- if(existing && !["expired","cancelled"].includes(existing.status)){
+ if(existing && !["expired","cancelled","payment_failed"].includes(existing.status)){
   return json({error:"A launch-trial request already exists for this account. Check its status before requesting another place.",enrollment:existing},409);
  }
  let slot=await env.DB.prepare("SELECT slot_number FROM trial_offer_slots WHERE claimed_by_customer_id=?").bind(customer.id).first();
@@ -229,7 +238,7 @@ if(m==="POST"&&p==="/api/trials/enroll"){
  const id=existing?.id||crypto.randomUUID(),expires=now+1800;
  try{
   if(existing){
-   await env.DB.prepare("UPDATE trial_enrollments SET slot_number=?,billing_cycle=?,amount_minor=?,currency=?,provider='cashfree',status='pending_authorization',consent_version=?,consent_text_hash=?,consented_at=?,authorization_expires_at=?,trial_starts_at=NULL,trial_ends_at=NULL,next_billing_at=NULL,cancelled_at=NULL,updated_at=? WHERE customer_id=? AND status IN ('expired','cancelled')").bind(slot.slot_number,cycle,amount,currency,consentVersion,consentHash,now,expires,now,customer.id).run();
+   await env.DB.prepare("UPDATE trial_enrollments SET slot_number=?,billing_cycle=?,amount_minor=?,currency=?,provider='cashfree',status='pending_authorization',consent_version=?,consent_text_hash=?,consented_at=?,authorization_expires_at=?,trial_starts_at=NULL,trial_ends_at=NULL,next_billing_at=NULL,cancelled_at=NULL,provider_subscription_ref=NULL,provider_authorization_ref=NULL,provider_session_ref=NULL,provider_session_expires_at=NULL,updated_at=? WHERE customer_id=? AND status IN ('expired','cancelled','payment_failed')").bind(slot.slot_number,cycle,amount,currency,consentVersion,consentHash,now,expires,now,customer.id).run();
   }else{
    await env.DB.prepare("INSERT INTO trial_enrollments(id,customer_id,slot_number,plan_id,billing_cycle,amount_minor,currency,provider,status,consent_version,consent_text_hash,consented_at,authorization_expires_at,created_at,updated_at) VALUES(?,?,?,'starter',?,?,?,'cashfree','pending_authorization',?,?,?,?,?,?)").bind(id,customer.id,slot.slot_number,cycle,amount,currency,consentVersion,consentHash,now,expires,now,now).run();
   }
@@ -308,7 +317,7 @@ if(m==="GET"&&p==="/api/trials/me"){
  const customer=await me(req,env);if(!customer)return json({error:"Please sign in to view your trial."},401,getCookie(req)?{"set-cookie":clearCookie()}:{});
  const now=Math.floor(Date.now()/1000);
  await env.DB.prepare("UPDATE trial_enrollments SET status='expired',updated_at=? WHERE customer_id=? AND status='pending_authorization' AND authorization_expires_at<=?").bind(now,customer.id,now).run();
- await env.DB.prepare("UPDATE trial_offer_slots SET claimed_by_customer_id=NULL,claimed_at=NULL WHERE claimed_by_customer_id=? AND EXISTS (SELECT 1 FROM trial_enrollments t WHERE t.customer_id=? AND t.slot_number=trial_offer_slots.slot_number AND t.status IN ('expired','cancelled'))").bind(customer.id,customer.id).run();
+ await env.DB.prepare("UPDATE trial_offer_slots SET claimed_by_customer_id=NULL,claimed_at=NULL WHERE claimed_by_customer_id=? AND EXISTS (SELECT 1 FROM trial_enrollments t WHERE t.customer_id=? AND t.slot_number=trial_offer_slots.slot_number AND t.status IN ('expired','cancelled','payment_failed'))").bind(customer.id,customer.id).run();
  const enrollment=await env.DB.prepare("SELECT id,slot_number,plan_id,billing_cycle,amount_minor,currency,status,customer_phone,authorization_expires_at,trial_starts_at,trial_ends_at,next_billing_at,cancelled_at FROM trial_enrollments WHERE customer_id=? ORDER BY created_at DESC LIMIT 1").bind(customer.id).first();
  return json({enrollment:enrollment||null});
 }
