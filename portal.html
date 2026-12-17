@@ -14,11 +14,20 @@
     <div class="header-actions">
       <details class="profile-menu">
         <summary class="profile-icon" aria-label="Open profile menu" title="Profile settings">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 21a8 8 0 0 0-16 0"/><circle cx="12" cy="8" r="4"/></svg>
+          <img id="profile-avatar" alt="" hidden>
+          <svg id="profile-avatar-placeholder" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 21a8 8 0 0 0-16 0"/><circle cx="12" cy="8" r="4"/></svg>
         </summary>
         <div class="profile-popover">
           <h2>Profile details</h2>
           <p>Keep your account name accurate for billing and payment-provider verification.</p>
+          <div class="profile-photo-editor">
+            <img id="profile-photo-preview" alt="Current profile photo" hidden>
+            <label for="profile-photo">Profile photo</label>
+            <input id="profile-photo" type="file" accept="image/jpeg,image/png,image/webp">
+            <p class="small">Upload one square or portrait photo. JPG, PNG or WebP; maximum 220 KB after resizing.</p>
+            <button id="save-profile-photo" type="button" class="secondary-button">Upload profile photo</button>
+            <p id="profile-photo-status" class="small" role="status" aria-live="polite"></p>
+          </div>
           <form id="profile-form" class="order-form">
             <label for="profile-name">Full name</label>
             <input id="profile-name" name="name" type="text" autocomplete="name" minlength="2" maxlength="100" required title="Enter your real name, not an email address or username.">
