@@ -171,8 +171,19 @@ async function reconcileCashfreeTrial(env,subscriptionId,source){
  if(!response.ok)return {ok:false,reason:"provider_rejected",http_status:response.status};
  if(String(data.subscription_id||"")!==subscriptionId)return {ok:false,reason:"subscription_mismatch"};
  const authorizationStatus=String(data.authorization_details?.authorization_status||"PENDING").toUpperCase();
- const enrollment=await env.DB.prepare("SELECT id,status,trial_starts_at,authorization_expires_at FROM trial_enrollments WHERE provider='cashfree' AND provider_subscription_ref=?").bind(subscriptionId).first();
+ const enrollment=await env.DB.prepare("SELECT id,customer_id,slot_number,status,trial_starts_at,authorization_expires_at FROM trial_enrollments WHERE provider='cashfree' AND provider_subscription_ref=?").bind(subscriptionId).first();
  if(!enrollment)return {ok:true,matched:false,authorization_status:authorizationStatus};
+ if(["FAILURE","FAILED"].includes(authorizationStatus)&&enrollment.status==="pending_authorization"&&enrollment.trial_starts_at===null){
+  const now=Math.floor(Date.now()/1000),failedStatus=Number(enrollment.authorization_expires_at)>now?"payment_failed":"expired";
+  const changed=await env.DB.prepare("UPDATE trial_enrollments SET status=?,authorization_expires_at=NULL,provider_session_ref=NULL,provider_session_expires_at=NULL,updated_at=? WHERE id=? AND status='pending_authorization' AND trial_starts_at IS NULL").bind(failedStatus,now,enrollment.id).run();
+  if(Number(changed.meta?.changes||0)===1){
+   await env.DB.batch([
+    env.DB.prepare("UPDATE trial_offer_slots SET claimed_by_customer_id=NULL,claimed_at=NULL WHERE slot_number=? AND claimed_by_customer_id=?").bind(enrollment.slot_number,enrollment.customer_id),
+    env.DB.prepare("INSERT INTO audit_events(id,actor_customer_id,actor_type,event_type,target_type,target_id,metadata_json,created_at) VALUES(?,NULL,'system','cashfree.subscription_authorization_failed','trial_enrollment',?,?,?)").bind(crypto.randomUUID(),enrollment.id,JSON.stringify({provider:"cashfree",authorization_status:authorizationStatus,reservation_status:failedStatus,verification_source:source}),now)
+   ]);
+   return {ok:true,matched:true,authorization_status:authorizationStatus,trial_status:failedStatus,trial_activated:false};
+  }
+ }
  if(authorizationStatus==="ACTIVE"&&enrollment.status==="pending_authorization"&&enrollment.trial_starts_at===null&&Number(enrollment.authorization_expires_at)>Math.floor(Date.now()/1000)){
   const now=Math.floor(Date.now()/1000),trialEnd=now+1209600,authRef=String(data.authorization_details?.payment_id||data.authorization_details?.authorization_reference||"").slice(0,200)||null;
   const updated=await env.DB.prepare("UPDATE trial_enrollments SET provider_authorization_ref=COALESCE(?,provider_authorization_ref),status='trialing',trial_starts_at=?,trial_ends_at=?,first_charge_at=?,first_charge_notice_sent_at=NULL,first_charge_notice_status='pending',next_billing_at=?,authorization_expires_at=NULL,updated_at=? WHERE id=? AND provider='cashfree' AND provider_subscription_ref=? AND status='pending_authorization' AND trial_starts_at IS NULL").bind(authRef,now,trialEnd,trialEnd,trialEnd,now,enrollment.id,subscriptionId).run();
