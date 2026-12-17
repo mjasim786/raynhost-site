@@ -154,16 +154,38 @@ async function handleCashfreeWebhook(req,env){
  return json({received:true,processed:outcome==="processed"});
 }
 
-async function api(req,env){const u=new URL(req.url),p=u.pathname,m=req.method;if(m==="GET"&&p==="/api/health")return json({ok:true,service:"raynhost-portal"});if(m==="OPTIONS")return new Response(null,{status:204,headers:{allow:"GET, POST, OPTIONS"}});if(m!=="GET"&&m!=="POST")return json({error:"Method not allowed"},405);if(m==="POST"&&p==="/api/webhooks/cashfree")return handleCashfreeWebhook(req,env);if(m==="POST"&&p==="/api/trials/cashfree-return"){
- let form;try{form=await req.formData()}catch{return Response.redirect(env.APP_ORIGIN+"/portal.html?cashfree_return=invalid",303)}
- const subscriptionId=String(form.get("subscriptionId")||"").slice(0,200);
- if(subscriptionId){
-  const known=await env.DB.prepare("SELECT id FROM trial_enrollments WHERE provider='cashfree' AND provider_subscription_ref=?").bind(subscriptionId).first();
-  if(known)return Response.redirect(env.APP_ORIGIN+"/portal.html?cashfree_return=1",303);
+async function reconcileCashfreeTrial(env,subscriptionId,source){
+ if(!env.CASHFREE_CLIENT_ID||!env.CASHFREE_CLIENT_SECRET)return {ok:false,reason:"credentials_unavailable"};
+ let response,data={};
+ try{response=await fetch("https://sandbox.cashfree.com/pg/subscriptions/"+encodeURIComponent(subscriptionId),{method:"GET",headers:{"accept":"application/json","x-api-version":"2025-01-01","x-client-id":env.CASHFREE_CLIENT_ID,"x-client-secret":env.CASHFREE_CLIENT_SECRET}});data=await response.json().catch(()=>({}));}
+ catch(error){console.error("Cashfree subscription verification request failed",{errorName:error?.name||"Error",source});return {ok:false,reason:"provider_unavailable"};}
+ if(!response.ok)return {ok:false,reason:"provider_rejected",http_status:response.status};
+ if(String(data.subscription_id||"")!==subscriptionId)return {ok:false,reason:"subscription_mismatch"};
+ const authorizationStatus=String(data.authorization_details?.authorization_status||"PENDING").toUpperCase();
+ const enrollment=await env.DB.prepare("SELECT id,status,trial_starts_at FROM trial_enrollments WHERE provider='cashfree' AND provider_subscription_ref=?").bind(subscriptionId).first();
+ if(!enrollment)return {ok:true,matched:false,authorization_status:authorizationStatus};
+ if(authorizationStatus==="ACTIVE"&&enrollment.status==="pending_authorization"&&enrollment.trial_starts_at===null){
+  const now=Math.floor(Date.now()/1000),trialEnd=now+1209600,authRef=String(data.authorization_details?.payment_id||data.authorization_details?.authorization_reference||"").slice(0,200)||null;
+  const updated=await env.DB.prepare("UPDATE trial_enrollments SET provider_authorization_ref=COALESCE(?,provider_authorization_ref),status='trialing',trial_starts_at=?,trial_ends_at=?,first_charge_at=?,first_charge_notice_sent_at=NULL,first_charge_notice_status='pending',next_billing_at=?,authorization_expires_at=NULL,updated_at=? WHERE id=? AND provider='cashfree' AND provider_subscription_ref=? AND status='pending_authorization' AND trial_starts_at IS NULL").bind(authRef,now,trialEnd,trialEnd,trialEnd,now,enrollment.id,subscriptionId).run();
+  if(Number(updated.meta?.changes||0)===1){await env.DB.prepare("INSERT INTO audit_events(id,actor_customer_id,actor_type,event_type,target_type,target_id,metadata_json,created_at) VALUES(?,NULL,'system','cashfree.subscription_authorization_verified','trial_enrollment',?,?,?)").bind(crypto.randomUUID(),enrollment.id,JSON.stringify({provider:"cashfree",verification_source:source,authorization_status:authorizationStatus,trial_starts_at:now,trial_ends_at:trialEnd}),now).run();return {ok:true,matched:true,authorization_status:authorizationStatus,trial_status:"trialing",trial_activated:true};}
  }
- return Response.redirect(env.APP_ORIGIN+"/portal.html?cashfree_return=unmatched",303);
+ const current=await env.DB.prepare("SELECT status FROM trial_enrollments WHERE id=?").bind(enrollment.id).first();
+ return {ok:true,matched:true,authorization_status:authorizationStatus,trial_status:current?.status||enrollment.status,trial_activated:false};
 }
-if(m==="POST"&&(!req.headers.get("Origin")||req.headers.get("Origin")!==env.APP_ORIGIN))return json({error:"Origin rejected"},403);if(!env.DB)return json({error:"Database unavailable"},503);
+
+async function api(req,env){const u=new URL(req.url),p=u.pathname,m=req.method;if(m==="GET"&&p==="/api/health")return json({ok:true,service:"raynhost-portal"});if(m==="OPTIONS")return new Response(null,{status:204,headers:{allow:"GET, POST, OPTIONS"}});if(m!=="GET"&&m!=="POST")return json({error:"Method not allowed"},405);if(m==="POST"&&p==="/api/webhooks/cashfree")return handleCashfreeWebhook(req,env);if(m==="POST"&&p==="/api/trials/cashfree-return"){
+  let form;try{form=await req.formData()}catch{return Response.redirect(env.APP_ORIGIN+"/portal.html?cashfree_return=invalid",303)}
+  const subscriptionId=String(form.get("subscriptionId")||"").slice(0,200);
+  if(!subscriptionId)return Response.redirect(env.APP_ORIGIN+"/portal.html?cashfree_return=unmatched",303);
+  const known=await env.DB.prepare("SELECT id FROM trial_enrollments WHERE provider='cashfree' AND provider_subscription_ref=?").bind(subscriptionId).first();
+  if(!known)return Response.redirect(env.APP_ORIGIN+"/portal.html?cashfree_return=unmatched",303);
+  const verified=await reconcileCashfreeTrial(env,subscriptionId,"customer_return");
+  if(!verified.ok)return Response.redirect(env.APP_ORIGIN+"/portal.html?cashfree_return=verification_pending",303);
+  if(verified.authorization_status==="ACTIVE"&&verified.trial_status==="trialing")return Response.redirect(env.APP_ORIGIN+"/portal.html?cashfree_return=success",303);
+  if(["FAILURE","FAILED"].includes(verified.authorization_status))return Response.redirect(env.APP_ORIGIN+"/portal.html?cashfree_return=failed",303);
+  return Response.redirect(env.APP_ORIGIN+"/portal.html?cashfree_return=pending",303);
+ }
+ if(m==="POST"&&(!req.headers.get("Origin")||req.headers.get("Origin")!==env.APP_ORIGIN))return json({error:"Origin rejected"},403);if(!env.DB)return json({error:"Database unavailable"},503);
 if(m==="POST"&&p==="/api/register"){let d;try{d=await readBody(req)}catch{return json({error:"Invalid request"},400)}const now=Math.floor(Date.now()/1000),ip=requestIp(req);if(!await enforceCustomerRateLimit(env,"register",[{type:"ip",value:ip,windowSeconds:900,maxAttempts:5}],now))return json({error:"Too many registration attempts. Please try again in 15 minutes."},429);const name=String(d.name||"").trim().slice(0,100),em=email(d.email),pw=d.password;if(name.length<2||!validEmail(em)||!validPassword(pw))return json({error:"Enter a valid name, email, and password of at least 12 characters."},400);if(!await enforceCustomerRateLimit(env,"register",[{type:"email",value:em,windowSeconds:3600,maxAttempts:3}],now))return json({message:"If this address can be registered, a verification email will be sent."},202);const id=crypto.randomUUID();try{await env.DB.prepare("INSERT INTO customers(id,email,password_hash,full_name,status,created_at,updated_at) VALUES(?,?,?,?, 'pending',?,?)").bind(id,em,await passwordHash(pw),name,now,now).run()}catch(error){console.error("RaynHost registration database insert failed",{errorName:error?.name||"Error",errorMessage:String(error?.message||"Unknown database error").slice(0,300)});return json({error:"Registration is temporarily unavailable. Please try again later."},500)}const t=await emailToken(env.DB,id,"verify_email",VERIFY_SECONDS);const link=env.APP_ORIGIN+"/verify-email.html?token="+encodeURIComponent(t);try{await sendEmail(env,em,"Verify your RaynHost account","<p>Hello "+esc(name)+",</p><p><a href='"+link+"'>Verify your email address</a></p><p>This link expires in 24 hours.</p>")}catch{await env.DB.prepare("DELETE FROM customers WHERE id=?").bind(id).run();return json({error:"Verification email could not be sent. Please try later."},503)}return json({message:"If this address can be registered, a verification email will be sent."},202);}
 if(m==="POST"&&p==="/api/verify-email"){let d;try{d=await readBody(req)}catch{return json({error:"Invalid request"},400)}const t=String(d.token||"");if(!/^[a-f0-9]{64}$/.test(t))return json({error:"Invalid or expired link"},400);const now=Math.floor(Date.now()/1000),r=await env.DB.prepare("UPDATE email_tokens SET consumed_at=? WHERE token_hash=? AND purpose='verify_email' AND consumed_at IS NULL AND expires_at>? RETURNING id,customer_id").bind(now,await hash(t),now).first();if(!r)return json({error:"Invalid or expired link"},400);await env.DB.prepare("UPDATE customers SET email_verified_at=?,status='active',updated_at=? WHERE id=? AND status='pending'").bind(now,now,r.customer_id).run();return json({message:"Email verified. You can now sign in."});}
 if(m==="POST"&&p==="/api/login"){let d;try{d=await readBody(req)}catch{return json({error:"Invalid request"},400)}const em=email(d.email),pw=String(d.password||"");if(!validEmail(em)||pw.length>128)return json({error:"Invalid credentials or email not verified"},401);const c=await env.DB.prepare("SELECT id,email,password_hash,status,email_verified_at FROM customers WHERE email=?").bind(em).first();if(!c||c.status!=="active"||!c.email_verified_at||!(await verifyPassword(pw,c.password_hash)))return json({error:"Invalid credentials or email not verified"},401);const t=await session(env.DB,c.id,c.password_hash);if(!t)return json({error:"Invalid credentials or email not verified"},401);const now=Math.floor(Date.now()/1000);await env.DB.prepare("UPDATE customers SET last_login_at=?,updated_at=? WHERE id=? AND password_hash=? AND status='active' AND email_verified_at IS NOT NULL").bind(now,now,c.id,c.password_hash).run();return json({customer:{email:c.email}},200,{"set-cookie":cookie(t,SESSION_SECONDS)});}
@@ -250,20 +272,14 @@ if(m==="POST"&&p==="/api/trials/cashfree-checkout"){
  return json({subscription_session_id:sessionRef,environment:"sandbox",reused:false});
 }
 if(m==="GET"&&p==="/api/trials/cashfree-status"){
- const customer=await me(req,env);if(!customer)return json({error:"Please sign in to check authorization."},401,getCookie(req)?{"set-cookie":clearCookie()}:{});
- if(!env.CASHFREE_CLIENT_ID||!env.CASHFREE_CLIENT_SECRET)return json({error:"Cashfree Test credentials are not configured."},503);
- const enrollment=await env.DB.prepare("SELECT id,provider_subscription_ref,status FROM trial_enrollments WHERE customer_id=? ORDER BY created_at DESC LIMIT 1").bind(customer.id).first();
- if(!enrollment?.provider_subscription_ref)return json({status:"not_started",trial_status:enrollment?.status||null});
- let response,data;
- try{
-  response=await fetch("https://sandbox.cashfree.com/pg/subscriptions/"+encodeURIComponent(enrollment.provider_subscription_ref),{headers:{"accept":"application/json","x-api-version":"2025-01-01","x-client-id":env.CASHFREE_CLIENT_ID,"x-client-secret":env.CASHFREE_CLIENT_SECRET}});
-  data=await response.json();
- }catch{return json({error:"Could not verify the Cashfree authorization status yet."},502)}
- if(!response.ok)return json({error:"Cashfree status check is temporarily unavailable.",http_status:response.status},502);
- const authorizationStatus=String(data?.authorization_details?.authorization_status||"PENDING").toUpperCase();
- return json({status:authorizationStatus,trial_status:enrollment.status,verified_by:"cashfree_api",trial_activation:"webhook_only"});
-}
-if(m==="POST"&&p==="/api/trials/contact"){
+  const customer=await me(req,env);if(!customer)return json({error:"Please sign in to check authorization."},401,getCookie(req)?{"set-cookie":clearCookie()}:{});
+  const enrollment=await env.DB.prepare("SELECT id,provider_subscription_ref,status FROM trial_enrollments WHERE customer_id=? ORDER BY created_at DESC LIMIT 1").bind(customer.id).first();
+  if(!enrollment?.provider_subscription_ref)return json({status:"not_started",trial_status:enrollment?.status||null});
+  const verified=await reconcileCashfreeTrial(env,enrollment.provider_subscription_ref,"customer_status_check");
+  if(!verified.ok)return json({error:"Cashfree authorization could not be verified yet. Your trial has not been activated by this status check.",reason:verified.reason},502);
+  return json({status:verified.authorization_status,trial_status:verified.trial_status||enrollment.status,verified_by:"cashfree_api",trial_activation:"verified_active_only",trial_activated:!!verified.trial_activated});
+ }
+ if(m==="POST"&&p==="/api/trials/contact"){
  const customer=await me(req,env);if(!customer)return json({error:"Please sign in to update your trial contact details."},401,getCookie(req)?{"set-cookie":clearCookie()}:{});
  let d;try{d=await readBody(req)}catch{return json({error:"Invalid request"},400)}
  const phone=String(d.phone||"").replace(/[\s()+-]/g,"");
