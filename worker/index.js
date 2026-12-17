@@ -898,6 +898,42 @@ async function adminApi(req,env,p,m){
     first_delivery:{status:first.status,response:firstData},duplicate_delivery:{status:duplicate.status,response:duplicateData}
    },processed&&deduplicated?200:409);
   }
+  if(m==="POST"&&p==="/api/admin/trials/webhook-failure-simulate"){
+   if(env.APP_ORIGIN!=="https://raynhost-portal-preview.mjcareer786.workers.dev")return json({error:"Signed failure simulation is disabled outside the RaynHost preview environment."},404);
+   if(!["owner","admin"].includes(a.role))return json({error:"You do not have permission to simulate webhook delivery."},403);
+   if(!env.CASHFREE_WEBHOOK_SECRET)return json({error:"Preview webhook signing secret is not configured."},503);
+   let d;try{d=await readBody(req)}catch{return json({error:"Invalid request"},400)}
+   const id=String(d.enrollment_id||"");
+   if(!/^[0-9a-f-]{36}$/i.test(id))return json({error:"Choose a valid pending enrollment."},400);
+   const enrollment=await env.DB.prepare("SELECT t.id,t.customer_id,t.provider_subscription_ref,s.slot_number FROM trial_enrollments t LEFT JOIN trial_offer_slots s ON s.claimed_by_customer_id=t.customer_id WHERE t.id=? AND t.provider='cashfree' AND t.status='pending_authorization' AND t.trial_starts_at IS NULL").bind(id).first();
+   if(!enrollment)return json({error:"Only a pending Cashfree enrollment can be tested. It may already be processed or belong to another provider."},409);
+   if(!enrollment.provider_subscription_ref)return json({error:"This enrollment has no Cashfree subscription reference yet. Start its sandbox checkout, return without authorizing, then retry this test."},409);
+   const now=Math.floor(Date.now()/1000),timestamp=String(now);
+   const event={type:"SUBSCRIPTION_AUTH_STATUS",event_time:new Date(now*1000).toISOString(),data:{subscription_id:enrollment.provider_subscription_ref,authorization_details:{authorization_status:"FAILURE"}}};
+   const raw=JSON.stringify(event);
+   let signature;
+   try{
+    const key=await crypto.subtle.importKey("raw",enc.encode(env.CASHFREE_WEBHOOK_SECRET),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
+    const signed=await crypto.subtle.sign("HMAC",key,enc.encode(timestamp+raw));
+    signature=btoa(String.fromCharCode(...new Uint8Array(signed)));
+   }catch(error){
+    console.error("Preview failure webhook signing failed",{errorName:error?.name||"Error"});
+    return json({error:"Could not sign the preview failure event."},503);
+   }
+   const makeRequest=()=>new Request("https://raynhost-portal-preview.mjcareer786.workers.dev/api/webhooks/cashfree",{method:"POST",headers:{"content-type":"application/json","x-webhook-timestamp":timestamp,"x-webhook-signature":signature},body:raw});
+   const first=await handleCashfreeWebhook(makeRequest(),env);
+   let firstData={};try{firstData=await first.json()}catch{}
+   if(!first.ok)return json({error:"The signed failure event was rejected by the webhook handler.",webhook_status:first.status,handler_response:firstData},502);
+   const duplicate=await handleCashfreeWebhook(makeRequest(),env);
+   let duplicateData={};try{duplicateData=await duplicate.json()}catch{}
+   const updated=await env.DB.prepare("SELECT status,trial_starts_at,trial_ends_at FROM trial_enrollments WHERE id=?").bind(id).first();
+   const slot=await env.DB.prepare("SELECT claimed_by_customer_id FROM trial_offer_slots WHERE slot_number=?").bind(enrollment.slot_number).first();
+   const eventKey=await hash(timestamp+"\\n"+raw);
+   const recorded=await env.DB.prepare("SELECT signature_verified,processing_status FROM payment_webhook_events WHERE provider='cashfree' AND provider_event_id=?").bind(eventKey).first();
+   const checks={signature_verified:Number(recorded?.signature_verified)===1,enrollment_matched:!!updated,failed_status_set:updated?.status==="payment_failed",trial_not_started:updated?.trial_starts_at==null&&updated?.trial_ends_at==null,slot_released:slot?.claimed_by_customer_id==null,duplicate_delivery_blocked:duplicateData.duplicate===true,webhook_processed:recorded?.processing_status==="processed"};
+   const passed=Object.values(checks).every(Boolean);
+   return json({message:passed?"Signed preview FAILURE webhook passed signature verification, marked the reservation payment_failed without starting a trial, released its launch slot, and safely rejected the duplicate delivery.":"Failure webhook test completed, but one or more checks did not pass. Review the checks and audit history.",enrollment_id:id,slot_number:enrollment.slot_number,checks,webhook_processing_status:recorded?.processing_status||"missing",trial_status:updated?.status||null,trial_starts_at:updated?.trial_starts_at||null,trial_ends_at:updated?.trial_ends_at||null,slot_released:slot?.claimed_by_customer_id==null},passed?200:409);
+  }
   if(m==="GET"&&p==="/api/admin/audit"){if(!["owner","admin"].includes(a.role))return json({error:"You do not have permission to view audit history."},403);const rows=await env.DB.prepare("SELECT e.id,e.actor_type,e.event_type,e.target_type,e.target_id,e.metadata_json,e.created_at,c.email AS actor_customer_email FROM audit_events e LEFT JOIN customers c ON c.id=e.actor_customer_id ORDER BY e.created_at DESC LIMIT 200").all();return json({events:rows.results||[]});}
  if(m==="POST"&&p==="/api/admin/order-status"){
   if(!["owner","admin"].includes(a.role))return json({error:"You do not have permission to update orders."},403);
