@@ -550,6 +550,71 @@ async function adminApi(req,env,p,m){
   await env.DB.prepare("INSERT INTO audit_events(id,actor_customer_id,actor_type,event_type,target_type,target_id,metadata_json,created_at) VALUES(?,NULL,'admin','cashfree.sandbox_subscription_created','cashfree_subscription',?,?,?)").bind(crypto.randomUUID(),subscriptionId,JSON.stringify({environment:"sandbox",plan_id:planId,cf_subscription_id:providerData.cf_subscription_id||null,subscription_status:providerData.subscription_status||"INITIALIZED",customer_email:"john@dummy.com",session_id_created:true,checkout_opened:false,mandate_authorized:false,payment_taken:false}),now).run();
   return json({configured:true,created:true,result:"subscription_created",subscription:{subscription_id:providerData.subscription_id,cf_subscription_id:providerData.cf_subscription_id||null,subscription_status:providerData.subscription_status||"INITIALIZED",plan_id:returnedPlan.plan_id,plan_currency:returnedPlan.plan_currency||"INR",plan_recurring_amount:returnedPlan.plan_recurring_amount??1},message:"Cashfree sandbox subscription created and linked to the existing ₹1/month plan. The checkout session was not opened; no mandate was authorized and no payment was taken."},201);
  }
+ if(m==="POST"&&p==="/api/admin/cashfree/test-checkout-session"){
+  if(env.APP_ORIGIN!=="https://raynhost-portal-preview.mjcareer786.workers.dev")return json({error:"Cashfree checkout-session test is disabled outside the RaynHost preview environment."},404);
+  if(!["owner","admin"].includes(a.role))return json({error:"You do not have permission to run Cashfree sandbox tests."},403);
+  if(!env.CASHFREE_CLIENT_ID||!env.CASHFREE_CLIENT_SECRET)return json({configured:false,created:false,message:"Cashfree sandbox credentials are not configured in this Worker."},503);
+  const planId="raynhost-sandbox-plan-check-v1";
+  const subscriptionId="raynhost-sandbox-checkout-session-v1";
+  const headers={"x-client-id":env.CASHFREE_CLIENT_ID,"x-client-secret":env.CASHFREE_CLIENT_SECRET,"x-api-version":"2025-01-01","accept":"application/json","content-type":"application/json","x-request-id":crypto.randomUUID()};
+  let planResponse,planData={};
+  try{
+   planResponse=await fetch("https://sandbox.cashfree.com/pg/plans/"+encodeURIComponent(planId),{method:"GET",headers});
+   planData=await planResponse.json().catch(()=>({}));
+  }catch(error){
+   console.error("Cashfree checkout-session test plan lookup failed",{errorName:error?.name||"Error"});
+   return json({created:false,result:"network_error",message:"Cashfree sandbox could not be reached while verifying the test plan."},502);
+  }
+  if(!planResponse.ok)return json({created:false,result:"plan_verification_failed",http_status:planResponse.status,provider_code:String(planData.code||planData.type||"").slice(0,100)||undefined,message:String(planData.message||"Cashfree could not verify the existing test plan.").slice(0,300)},planResponse.status===401||planResponse.status===403?502:400);
+  if(planData.plan_status&&String(planData.plan_status).toUpperCase()!=="ACTIVE")return json({created:false,result:"plan_inactive",message:"The ₹1/month sandbox plan is not active. No test subscription was created."},409);
+  let existingResponse,existingData={};
+  try{
+   existingResponse=await fetch("https://sandbox.cashfree.com/pg/subscriptions/"+encodeURIComponent(subscriptionId),{method:"GET",headers});
+   existingData=await existingResponse.json().catch(()=>({}));
+  }catch(error){
+   console.error("Cashfree checkout-session test subscription lookup failed",{errorName:error?.name||"Error"});
+   return json({created:false,result:"network_error",message:"Cashfree sandbox could not be reached while checking for an existing test subscription. No create request was sent."},502);
+  }
+  if(existingResponse.ok){
+   const existingPlan=existingData.plan_details||{};
+   if(existingPlan.plan_id&&existingPlan.plan_id!==planId)return json({created:false,result:"subscription_id_conflict",message:"The dedicated checkout-session test ID already exists but is linked to a different plan. No new subscription was created."},409);
+   return json({created:false,already_exists:true,result:"already_created",subscription_id:subscriptionId,subscription_status:existingData.subscription_status||"unknown",session_created:false,message:"The dedicated checkout-session test subscription already exists. Cashfree does not return its original session from Fetch Subscription, so no new session was generated and no duplicate subscription was created."},200);
+  }
+  const lookupCode=String(existingData.code||existingData.type||"").trim().toLowerCase();
+  const lookupMessage=String(existingData.message||existingData.error_description||"").trim().toLowerCase();
+  const confirmedMissing=existingResponse.status===404||lookupCode==="subscription_does_not_exist"||lookupCode==="subscription_not_found"||lookupMessage.includes("subscription does not exist for given subreferenceid")||lookupMessage.includes("subscription does not exist for the given subreferenceid");
+  if(!confirmedMissing)return json({created:false,result:"subscription_lookup_failed",http_status:existingResponse.status,provider_code:String(existingData.code||existingData.type||"").slice(0,100)||undefined,message:String(existingData.message||"Cashfree could not confirm whether the dedicated test subscription already exists. No create request was sent.").slice(0,300)},existingResponse.status===401||existingResponse.status===403?502:400);
+  const payload={
+   subscription_id:subscriptionId,
+   customer_details:{customer_name:"RaynHost Checkout Session Test",customer_email:"john@dummy.com",customer_phone:"9908730221"},
+   plan_details:{plan_id:planId},
+   subscription_meta:{return_url:env.APP_ORIGIN+"/admin-dashboard.html?cashfree_checkout_session_test=returned"},
+   subscription_note:"Internal RaynHost sandbox checkout-session generation test only. Do not authorize.",
+   subscription_tags:{environment:"sandbox",purpose:"checkout_session_generation_test"}
+  };
+  let response,providerData={};
+  try{
+   response=await fetch("https://sandbox.cashfree.com/pg/subscriptions",{method:"POST",headers:{...headers,"x-idempotency-key":"e64a97c1-8d3b-4e2b-a650-4f22f4b9a201"},body:JSON.stringify(payload)});
+   providerData=await response.json().catch(()=>({}));
+  }catch(error){
+   console.error("Cashfree checkout-session test creation failed",{errorName:error?.name||"Error"});
+   return json({created:false,result:"network_error",message:"Cashfree sandbox could not be reached. Check the Cashfree Subscriptions list before retrying; no checkout was opened."},502);
+  }
+  if(!response.ok){
+   const providerCode=String(providerData.code||providerData.type||"").slice(0,100);
+   const providerMessage=String(providerData.message||providerData.error_description||"").slice(0,300);
+   return json({created:false,result:"provider_rejected",http_status:response.status,provider_code:providerCode||undefined,message:providerMessage||"Cashfree rejected the checkout-session test subscription request. No checkout was opened."},response.status===401||response.status===403?502:400);
+  }
+  const returnedPlan=providerData.plan_details||{};
+  const sessionId=String(providerData.subscription_session_id||"");
+  if(providerData.subscription_id!==subscriptionId||!sessionId||(returnedPlan.plan_id&&returnedPlan.plan_id!==planId)){
+   console.error("Cashfree checkout-session test response mismatch",{hasSubscriptionId:!!providerData.subscription_id,hasSessionId:!!sessionId,returnedPlanId:String(returnedPlan.plan_id||"").slice(0,80)});
+   return json({created:false,result:"response_mismatch",message:"Cashfree responded, but the subscription/session details did not match the expected test. Do not retry; inspect the Cashfree Sandbox Subscriptions list."},502);
+  }
+  const now=Math.floor(Date.now()/1000);
+  await env.DB.prepare("INSERT INTO audit_events(id,actor_customer_id,actor_type,event_type,target_type,target_id,metadata_json,created_at) VALUES(?,NULL,'admin','cashfree.checkout_session_created','cashfree_subscription',?,?,?)").bind(crypto.randomUUID(),subscriptionId,JSON.stringify({environment:"sandbox",plan_id:planId,session_id_created:true,session_id_exposed:false,checkout_opened:false,mandate_authorized:false,payment_taken:false}),now).run();
+  return json({created:true,result:"checkout_session_created",subscription_id:subscriptionId,subscription_status:providerData.subscription_status||"INITIALIZED",session_created:true,session_id_exposed:false,checkout_opened:false,mandate_authorized:false,payment_taken:false,message:"Cashfree successfully generated a hosted subscription checkout session. RaynHost verified that a session ID was returned but did not expose it to the browser or open checkout. No mandate was authorized and no payment was taken."},201);
+ }
  if(m==="GET"&&p==="/api/admin/cashfree/connection-check"){
   if(!["owner","admin"].includes(a.role))return json({error:"You do not have permission to check payment provider connectivity."},403);
   if(!env.CASHFREE_CLIENT_ID||!env.CASHFREE_CLIENT_SECRET)return json({configured:false,connected:false,message:"Cashfree sandbox credentials are not configured in this Worker."},503);
