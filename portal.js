@@ -21,7 +21,19 @@ async function loadTrialStatus(){
  const button=form.querySelector("#trial-submit"),defaultButtonLabel="Reserve my launch offer place";
  const setFormState=(disabled,label)=>{form.querySelectorAll("select,input,button").forEach(x=>x.disabled=disabled);if(button)button.textContent=label};
  try{
-  const data=await api("trials/me"),e=data.enrollment;
+  let data=await api("trials/me"),e=data.enrollment;
+  const returnState=new URLSearchParams(location.search).get("cashfree_return");
+  let returnMessage="";
+  if(returnState){
+   try{
+    const verification=await api("trials/cashfree-status");
+    data=await api("trials/me");e=data.enrollment;
+    if(verification.status==="ACTIVE"&&verification.trial_status==="trialing")returnMessage="Cashfree authorization verified. Your 14-day trial is now active.";
+    else if(["FAILURE","FAILED"].includes(verification.status))returnMessage="Cashfree reports an unsuccessful authorization. Your trial has not started.";
+    else returnMessage="Cashfree authorization status: "+verification.status+". Your trial has not started; RaynHost is waiting for confirmed authorization.";
+   }catch(error){returnMessage="Cashfree returned you to RaynHost, but authorization could not be verified yet. Your trial has not started. Please refresh shortly."}
+   history.replaceState({},document.title,location.pathname);
+  }
   if(!e){setFormState(false,defaultButtonLabel);status.textContent="Offer availability is limited to 25 clients. No trial request is currently recorded.";return}
   const locked=["pending_authorization","authorized","trialing","active"].includes(e.status);
   const pendingFields=form.querySelectorAll(":scope > label, :scope > select, :scope > button, :scope > p.small:not(#trial-status)");
@@ -33,11 +45,6 @@ async function loadTrialStatus(){
   if(contactButton&&e.customer_phone)contactButton.textContent="Update mobile number";
   const checkoutSection=document.querySelector("#trial-checkout-section");
   if(checkoutSection)checkoutSection.hidden=!(e.status==="pending_authorization"&&e.currency==="INR"&&!!e.customer_phone);
-  if(new URLSearchParams(location.search).get("cashfree_return")==="1"){
-   status.textContent="Cashfree returned you to RaynHost. We are checking the authorization; your trial starts only after Cashfree's verified webhook confirms it.";
-   try{const verification=await api("trials/cashfree-status");if(verification.status==="ACTIVE")status.textContent="Cashfree reports an active authorization. RaynHost is waiting for the signed webhook before starting your 14-day trial.";else status.textContent="Cashfree authorization status: "+verification.status+". Your trial has not started yet."}catch(error){status.textContent="We received Cashfree's return, but could not verify the status yet. Please refresh shortly."}
-   history.replaceState({},document.title,location.pathname);
-  }
   if(locked){
    const label=e.status==="pending_authorization"?"Reservation pending":e.status==="trialing"?"Trial active":"Offer already in progress";
    setFormState(true,label);
@@ -59,6 +66,7 @@ async function loadTrialStatus(){
   }else{
    status.textContent="Your launch-trial request status: "+e.status.replaceAll("_"," ")+". Please contact support for assistance.";
   }
+  if(returnMessage)status.textContent=returnMessage;
  }catch(error){setFormState(false,defaultButtonLabel);status.textContent="We couldn't load your launch-trial status: "+error.message+". Please refresh and try again."}
 }
 document.querySelector("#trial-contact-form")?.addEventListener("submit",async event=>{
