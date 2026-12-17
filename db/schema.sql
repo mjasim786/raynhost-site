@@ -7,6 +7,7 @@ CREATE TABLE IF NOT EXISTS customers (
   email TEXT NOT NULL COLLATE NOCASE UNIQUE,
   password_hash TEXT NOT NULL,
   full_name TEXT NOT NULL,
+  avatar_data_url TEXT,
   email_verified_at INTEGER,
   status TEXT NOT NULL DEFAULT 'pending'
     CHECK (status IN ('pending', 'active', 'suspended', 'closed')),
