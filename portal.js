@@ -118,6 +118,7 @@ async function loadDashboard(){
   const meData=await api("me");customer=meData.customer;
   document.querySelector("#welcome").textContent="Welcome, "+customer.name;
   document.querySelector("#email").textContent=customer.email;
+  const profileName=document.querySelector("#profile-name");if(profileName)profileName.value=customer.name||"";
  }catch(error){
   if(error.message.toLowerCase().includes("sign in")||error.message==="Not signed in"){location.href="/login.html";return}
   showMessage(message,error.message,true);return;
@@ -192,6 +193,20 @@ function renderOrders(orders,invoices,customer){
 }
 const orderForm=document.querySelector("#order-form");
 orderForm?.addEventListener("submit",async event=>{event.preventDefault();const button=document.querySelector("#submit-order"),message=document.querySelector("#dashboard-message");button.disabled=true;message.style.display="none";try{const form=new FormData(orderForm);const result=await post("orders",{plan_id:form.get("plan_id"),billing_cycle:form.get("billing_cycle"),domain_name:form.get("domain_name"),migration_required:form.get("migration_required")==="yes",customer_notes:form.get("customer_notes"),currency:portalCurrency});showMessage(message,result.message);orderForm.reset();await loadDashboard()}catch(error){showMessage(message,error.message,true)}finally{button.disabled=false}});
+const profileForm=document.querySelector("#profile-form");
+profileForm?.addEventListener("submit",async event=>{
+ event.preventDefault();
+ const button=profileForm.querySelector("#save-profile"),status=document.querySelector("#profile-status"),input=profileForm.querySelector("#profile-name");
+ if(button.disabled)return;
+ button.disabled=true;button.textContent="Saving…";status.textContent="Updating your profile name…";
+ try{
+  const result=await post("profile/name",{name:input.value});
+  input.value=result.customer.name;
+  const welcome=document.querySelector("#welcome");if(welcome)welcome.textContent="Welcome, "+result.customer.name;
+  status.textContent=result.message||"Profile name updated.";
+ }catch(error){status.textContent=error.message;status.classList.add("error");}
+ finally{button.disabled=false;button.textContent="Save profile name";}
+});
 const passwordForm=document.querySelector("#password-form");
 passwordForm?.addEventListener("submit",async event=>{event.preventDefault();const button=document.querySelector("#change-password"),message=document.querySelector("#dashboard-message"),form=new FormData(passwordForm),current=form.get("current_password"),next=form.get("new_password"),confirm=form.get("confirm_password");if(next!==confirm){showMessage(message,"The new passwords do not match.",true);return}button.disabled=true;message.style.display="none";try{const result=await post("password/change",{current_password:current,new_password:next});showMessage(message,result.message);passwordForm.reset();setTimeout(()=>{location.href="/login.html"},1500)}catch(error){showMessage(message,error.message,true)}finally{button.disabled=false}});
 document.querySelector("#logout")?.addEventListener("click",async()=>{try{await post("logout",{})}finally{location.href="/login.html"}});
