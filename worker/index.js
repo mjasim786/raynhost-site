@@ -214,7 +214,7 @@ if(m==="GET"&&p==="/api/me"){const c=await me(req,env);return c?json({customer:{
 if(m==="POST"&&p==="/api/profile/avatar"){
  const customer=await me(req,env);
  if(!customer)return json({error:"Please sign in to update your profile photo."},401,getCookie(req)?{"set-cookie":clearCookie()}:{}); 
- let d;try{d=await readBody(req)}catch{return json({error:"Invalid image upload."},400)}
+ let d;try{d=await readBody(req,400000)}catch{return json({error:"Invalid image upload."},400)}
  const data=String(d.data_url||"");
  const match=data.match(/^data:image\/(webp|png|jpeg);base64,([A-Za-z0-9+/]+={0,2})$/);
  if(!match||data.length>300000)return json({error:"Choose a JPG, PNG or WebP photo smaller than 220 KB after processing."},400);
