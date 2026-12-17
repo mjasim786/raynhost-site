@@ -29,6 +29,20 @@ if(["/admin-dashboard.html","/admin-dashboard"].includes(location.pathname)){(as
 $("#admin-logout")?.addEventListener("click",async()=>{const b=$("#admin-logout");b.disabled=true;document.documentElement.style.visibility="hidden";try{await call("logout",{})}catch(e){}finally{location.replace("/admin.html")}});
 document.querySelectorAll("[data-tab]").forEach(b=>b.addEventListener("click",()=>{document.querySelectorAll("[data-tab]").forEach(x=>x.classList.toggle("active",x===b));$("#orders-view").hidden=b.dataset.tab!=="orders";$("#customers-view").hidden=b.dataset.tab!=="customers";$("#trials-view").hidden=b.dataset.tab!=="trials";$("#audit-view").hidden=b.dataset.tab!=="audit";$("#mfa-view").hidden=b.dataset.tab!=="mfa";if(b.dataset.tab==="trials")loadTrials();if(b.dataset.tab==="audit")loadAudit();if(b.dataset.tab==="mfa")loadMfaStatus()}));
 $("#cashfree-test-subscription")?.addEventListener("click",async()=>{const b=$("#cashfree-test-subscription"),out=$("#cashfree-plan-result");if(!confirm("Create or verify the fixed RaynHost sandbox test subscription linked to the existing ₹1/month plan? It uses Cashfree sample customer details. This does not open checkout, authorize a mandate, or take a payment."))return;b.disabled=true;out.textContent="Verifying the existing plan and checking the fixed test subscription…";try{const d=await call("cashfree/test-subscription",{});const s=d.subscription||{};out.textContent=(d.already_exists?"Existing test subscription found. ":"")+ "Plan: "+(s.plan_id||"—")+" · "+(s.plan_currency||"INR")+" "+(s.plan_recurring_amount??1)+" / month · Subscription: "+(s.subscription_id||"—")+" · Status: "+(s.subscription_status||"unknown")+". Checkout was not opened.";say(d.message||"Cashfree sandbox subscription test completed.")}catch(e){out.textContent=e.message;say(e.message,true)}finally{b.disabled=false}});
+$("#cashfree-test-checkout-redirect")?.addEventListener("click",async()=>{
+ const b=$("#cashfree-test-checkout-redirect"),out=$("#cashfree-checkout-redirect-result");
+ if(!confirm("Open the Cashfree SANDBOX subscription authorization page for one dedicated ₹1/month test subscription? STOP as soon as the Cashfree page loads. Do NOT select a payment method, enter bank/card details, simulate a payment, or authorize a mandate. No payment should be taken."))return;
+ b.disabled=true;out.textContent="Creating the one-time sandbox session and preparing Cashfree checkout…";
+ try{
+  if(typeof window.Cashfree!=="function")throw Error("Cashfree checkout SDK did not load. Refresh the preview dashboard and try again.");
+  const d=await call("cashfree/test-checkout-redirect",{});
+  if(!d.subscription_session_id||d.result!=="session_ready")throw Error(d.message||"Cashfree did not return a valid subscription checkout session.");
+  const cashfree=window.Cashfree({mode:"sandbox"});
+  out.textContent="Session created. Redirecting to Cashfree sandbox now. Stop before authorization.";
+  await cashfree.subscriptionsCheckout({subsSessionId:d.subscription_session_id,redirectTarget:"_self"});
+  out.textContent="Cashfree checkout launch was requested. If the page did not navigate, do not retry; inspect the Cashfree Subscriptions list and report what appeared.";
+ }catch(e){out.textContent=e.message;say(e.message,true);b.disabled=false}
+});
 $("#cashfree-test-checkout-session")?.addEventListener("click",async()=>{
  const b=$("#cashfree-test-checkout-session"),out=$("#cashfree-checkout-session-result");
  if(!confirm("Generate a hosted checkout session for one dedicated ₹1/month Cashfree sandbox test subscription? This creates one additional sandbox subscription record. The session ID will remain server-side; checkout will not open, and no mandate or payment will be authorized."))return;
