@@ -97,7 +97,7 @@ async function handleCashfreeWebhook(req,env){
  const timestamp=req.headers.get("x-webhook-timestamp")||"";
  if(!signature||!timestamp||timestamp.length>64)return json({error:"Missing webhook signature headers."},400);
  const declared=req.headers.get("Content-Length");
- if(declared!==null&&(!/^\\d+$/.test(declared)||Number(declared)>65536))return json({error:"Webhook payload too large."},413);
+ if(declared!==null&&(!/^[0-9]+$/.test(declared)||Number(declared)>65536))return json({error:"Webhook payload too large."},413);
  const raw=await req.text();
  if(enc.encode(raw).byteLength>65536)return json({error:"Webhook payload too large."},413);
  let expected;
