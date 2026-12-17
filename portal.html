@@ -11,22 +11,30 @@
 <main class="dashboard">
   <header class="dashboard-header">
     <a class="brand" href="/">Rayn<span>Host</span></a>
-    <button id="logout" class="secondary-button" type="button">Sign out</button>
+    <div class="header-actions">
+      <details class="profile-menu">
+        <summary class="profile-icon" aria-label="Open profile menu" title="Profile settings">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 21a8 8 0 0 0-16 0"/><circle cx="12" cy="8" r="4"/></svg>
+        </summary>
+        <div class="profile-popover">
+          <h2>Profile details</h2>
+          <p>Keep your account name accurate for billing and payment-provider verification.</p>
+          <form id="profile-form" class="order-form">
+            <label for="profile-name">Full name</label>
+            <input id="profile-name" name="name" type="text" autocomplete="name" minlength="2" maxlength="100" required title="Enter your real name, not an email address or username.">
+            <button id="save-profile" type="submit">Save profile name</button>
+            <p class="small">Use your real first and last name. Email addresses and usernames are not accepted. This name is used when RaynHost creates your Cashfree authorization request.</p>
+            <p id="profile-status" class="small" role="status" aria-live="polite"></p>
+          </form>
+        </div>
+      </details>
+      <button id="logout" class="secondary-button" type="button">Sign out</button>
+    </div>
   </header>
   <section class="welcome">
     <h1 id="welcome">Your account</h1>
     <p id="email"></p>
     <p>Manage your WordPress Hosting with RaynHost.</p>
-  </section>
-  <section class="dashboard-section" id="profile-section">
-    <div class="section-heading"><div><h2>Profile details</h2><p>Keep your account name accurate for billing and payment-provider verification.</p></div></div>
-    <form id="profile-form" class="order-form">
-      <label for="profile-name">Full name</label>
-      <input id="profile-name" name="name" type="text" autocomplete="name" minlength="2" maxlength="100" required title="Enter your real name, not an email address or username.">
-      <button id="save-profile" type="submit">Save profile name</button>
-      <p class="small">Use your real first and last name. Email addresses and usernames are not accepted. This name is used when RaynHost creates your Cashfree authorization request.</p>
-      <p id="profile-status" class="small" role="status" aria-live="polite"></p>
-    </form>
   </section>
   <section class="dashboard-section" id="starter-trial-section">
     <div class="section-heading"><div><h2>14-day FREE Starter WordPress hosting</h2><p>Limited to the first 25 eligible clients. Choose monthly or annual billing.</p></div></div>
