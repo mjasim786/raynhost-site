@@ -210,7 +210,23 @@ if(m==="POST"&&p==="/api/register"){let d;try{d=await readBody(req)}catch{return
 if(m==="POST"&&p==="/api/verify-email"){let d;try{d=await readBody(req)}catch{return json({error:"Invalid request"},400)}const t=String(d.token||"");if(!/^[a-f0-9]{64}$/.test(t))return json({error:"Invalid or expired link"},400);const now=Math.floor(Date.now()/1000),r=await env.DB.prepare("UPDATE email_tokens SET consumed_at=? WHERE token_hash=? AND purpose='verify_email' AND consumed_at IS NULL AND expires_at>? RETURNING id,customer_id").bind(now,await hash(t),now).first();if(!r)return json({error:"Invalid or expired link"},400);await env.DB.prepare("UPDATE customers SET email_verified_at=?,status='active',updated_at=? WHERE id=? AND status='pending'").bind(now,now,r.customer_id).run();return json({message:"Email verified. You can now sign in."});}
 if(m==="POST"&&p==="/api/login"){let d;try{d=await readBody(req)}catch{return json({error:"Invalid request"},400)}const em=email(d.email),pw=String(d.password||"");if(!validEmail(em)||pw.length>128)return json({error:"Invalid credentials or email not verified"},401);const c=await env.DB.prepare("SELECT id,email,password_hash,status,email_verified_at FROM customers WHERE email=?").bind(em).first();if(!c||c.status!=="active"||!c.email_verified_at||!(await verifyPassword(pw,c.password_hash)))return json({error:"Invalid credentials or email not verified"},401);const t=await session(env.DB,c.id,c.password_hash);if(!t)return json({error:"Invalid credentials or email not verified"},401);const now=Math.floor(Date.now()/1000);await env.DB.prepare("UPDATE customers SET last_login_at=?,updated_at=? WHERE id=? AND password_hash=? AND status='active' AND email_verified_at IS NOT NULL").bind(now,now,c.id,c.password_hash).run();return json({customer:{email:c.email}},200,{"set-cookie":cookie(t,SESSION_SECONDS)});}
 if(m==="POST"&&p==="/api/logout"){const t=getCookie(req);if(t)await env.DB.prepare("UPDATE sessions SET revoked_at=? WHERE token_hash=? AND revoked_at IS NULL").bind(Math.floor(Date.now()/1000),await hash(t)).run();return json({message:"Signed out"},200,{"set-cookie":clearCookie()});}
-if(m==="GET"&&p==="/api/me"){const c=await me(req,env);return c?json({customer:{id:c.id,name:c.full_name,email:c.email}}):json({error:"Not signed in"},401,getCookie(req)?{"set-cookie":clearCookie()}:{});}
+if(m==="GET"&&p==="/api/me"){const c=await me(req,env);return c?json({customer:{id:c.id,name:c.full_name,email:c.email,avatar:c.avatar_data_url||null}}):json({error:"Not signed in"},401,getCookie(req)?{"set-cookie":clearCookie()}:{});}
+if(m==="POST"&&p==="/api/profile/avatar"){
+ const customer=await me(req,env);
+ if(!customer)return json({error:"Please sign in to update your profile photo."},401,getCookie(req)?{"set-cookie":clearCookie()}:{}); 
+ let d;try{d=await readBody(req)}catch{return json({error:"Invalid image upload."},400)}
+ const data=String(d.data_url||"");
+ const match=data.match(/^data:image\/(webp|png|jpeg);base64,([A-Za-z0-9+/]+={0,2})$/);
+ if(!match||data.length>300000)return json({error:"Choose a JPG, PNG or WebP photo smaller than 220 KB after processing."},400);
+ const bytes=atob(match[2]);
+ if(bytes.length>220000)return json({error:"Profile photo must be 220 KB or smaller."},400);
+ const now=Math.floor(Date.now()/1000);
+ if(!await enforceCustomerRateLimit(env,"register",[{type:"customer",value:customer.id,windowSeconds:3600,maxAttempts:5}],now))return json({error:"Too many profile updates. Please try again later."},429);
+ const updated=await env.DB.prepare("UPDATE customers SET avatar_data_url=?,updated_at=? WHERE id=? AND status='active' AND email_verified_at IS NOT NULL RETURNING id").bind(data,now,customer.id).first();
+ if(!updated)return json({error:"Your profile photo could not be saved. Please sign in again."},401);
+ await env.DB.prepare("INSERT INTO audit_events(id,actor_customer_id,actor_type,event_type,target_type,target_id,metadata_json,created_at) VALUES(?,?,'customer','customer.profile_photo_updated','customer',?,?,?)").bind(crypto.randomUUID(),customer.id,customer.id,JSON.stringify({format:match[1],bytes:bytes.length}),now).run();
+ return json({message:"Your profile photo has been updated.",customer:{avatar:data}});
+}
 if(m==="POST"&&p==="/api/profile/name"){
  const customer=await me(req,env);
  if(!customer)return json({error:"Please sign in to update your profile."},401,getCookie(req)?{"set-cookie":clearCookie()}:{});
