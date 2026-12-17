@@ -57,8 +57,8 @@ async function loadTrialStatus(){
    status.textContent="Your reservation "+String(e.id||"").slice(0,8).toUpperCase()+" is pending and we will update you shortly.";
   }else if(e.status==="trialing"){
    status.textContent="Your 14-day trial is active until "+new Date(e.trial_ends_at*1000).toLocaleString()+". Selected billing: "+amount+" / "+e.billing_cycle+".";
-  }else if(e.status==="expired"||e.status==="cancelled"){
-   status.textContent="Your previous launch-trial reservation has "+e.status+". You may submit a new request if launch places remain. No trial was started and no payment was taken.";
+  }else if(e.status==="expired"||e.status==="cancelled"||e.status==="payment_failed"){
+   status.textContent=e.status==="payment_failed"?"Cashfree authorization was unsuccessful. Your trial has not started and no payment was taken. You may reserve again if a launch place is available.":"Your previous launch-trial reservation has "+e.status+". You may submit a new request if launch places remain. No trial was started and no payment was taken.";
   }else if(e.status==="authorized"){
    status.textContent="Your payment authorization is recorded. Your trial activation is being processed. Selected billing: "+amount+" / "+e.billing_cycle+".";
   }else if(e.status==="active"){
