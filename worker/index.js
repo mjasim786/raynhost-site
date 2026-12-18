@@ -676,6 +676,60 @@ async function adminApi(req,env,p,m){
   await env.DB.prepare("INSERT INTO audit_events(id,actor_customer_id,actor_type,event_type,target_type,target_id,metadata_json,created_at) VALUES(?,NULL,'admin','cashfree.checkout_redirect_session_issued','cashfree_subscription',?,?,?)").bind(crypto.randomUUID(),subscriptionId,JSON.stringify({environment:"sandbox",plan_id:planId,session_id_returned_to_authenticated_admin:true,session_id_logged:false,checkout_open_requested_by_client:false,mandate_authorized:false,payment_taken:false}),now).run();
   return json({result:"session_ready",subscription_id:subscriptionId,subscription_session_id:sessionId,subscription_status:providerData.subscription_status||"INITIALIZED",message:"Cashfree generated a one-time sandbox subscription checkout session. It is being handed directly to the authenticated admin page for the explicit redirect action. No mandate has been authorized and no payment has been taken."},201);
  }
+
+ if(m==="POST"&&p==="/api/admin/cashfree/test-charge"){
+  if(env.APP_ORIGIN!=="https://raynhost-portal-preview.mjcareer786.workers.dev")return json({error:"Cashfree charge testing is disabled outside the RaynHost preview environment."},404);
+  if(!["owner","admin"].includes(a.role))return json({error:"You do not have permission to run Cashfree sandbox charge tests."},403);
+  if(!env.CASHFREE_CLIENT_ID||!env.CASHFREE_CLIENT_SECRET)return json({configured:false,message:"Cashfree sandbox credentials are not configured in this Worker."},503);
+  let d;try{d=await readBody(req)}catch{return json({error:"Invalid request"},400)}
+  const subscriptionId=String(d.subscription_id||"").trim();
+  if(!/^(?:raynhost-sandbox-[A-Za-z0-9_-]{3,60}|rh_[A-Za-z0-9_-]{10,70})$/.test(subscriptionId))return json({error:"Enter a valid RaynHost sandbox subscription ID."},400);
+  const headers={"x-client-id":env.CASHFREE_CLIENT_ID,"x-client-secret":env.CASHFREE_CLIENT_SECRET,"x-api-version":"2025-01-01","accept":"application/json","content-type":"application/json","x-request-id":crypto.randomUUID()};
+  let subResponse,subData={};
+  try{subResponse=await fetch("https://sandbox.cashfree.com/pg/subscriptions/"+encodeURIComponent(subscriptionId),{method:"GET",headers});subData=await subResponse.json().catch(()=>({}));}
+  catch(error){console.error("Cashfree test charge subscription lookup failed",{errorName:error?.name||"Error"});return json({error:"Cashfree sandbox could not be reached. No charge request was sent."},502);}
+  if(!subResponse.ok)return json({error:String(subData.message||"Cashfree could not verify this sandbox subscription.").slice(0,250),provider_code:String(subData.code||"").slice(0,80)||undefined},subResponse.status===401||subResponse.status===403?502:400);
+  if(String(subData.subscription_id||"")!==subscriptionId)return json({error:"Cashfree returned a different subscription ID. No charge was created."},409);
+  if(String(subData.subscription_status||"").toUpperCase()!=="ACTIVE"||String(subData.authorization_details?.authorization_status||"").toUpperCase()!=="ACTIVE")return json({error:"This sandbox subscription is not ACTIVE with a confirmed authorization. Cashfree requires an authorized mandate before raising an On Demand charge.",subscription_status:subData.subscription_status||"unknown",authorization_status:subData.authorization_details?.authorization_status||"unknown"},409);
+  const plan=subData.plan_details||{};
+  if(String(plan.plan_type||"").toUpperCase()!=="ON_DEMAND")return json({error:"Only an ACTIVE ON_DEMAND sandbox subscription can be used for this test."},409);
+  const maxAmount=Number(plan.plan_max_amount??subData.plan_max_amount??0);
+  if(!Number.isFinite(maxAmount)||maxAmount<1)return json({error:"The subscription maximum charge amount is below ₹1 or unavailable. No charge was created."},409);
+  const paymentId="rh_test_charge_"+Date.now()+"_"+crypto.randomUUID().slice(0,8);
+  const payload={subscription_id:subscriptionId,payment_id:paymentId,payment_amount:1,payment_remarks:"RaynHost sandbox ₹1 charge simulation test",payment_type:"CHARGE",payment_tags:{raynhost_test:"true",environment:"sandbox"}};
+  let chargeResponse,chargeData={};
+  try{chargeResponse=await fetch("https://sandbox.cashfree.com/pg/subscriptions/pay",{method:"POST",headers:{...headers,"x-idempotency-key":crypto.randomUUID()},body:JSON.stringify(payload)});chargeData=await chargeResponse.json().catch(()=>({}));}
+  catch(error){console.error("Cashfree sandbox test charge request failed",{errorName:error?.name||"Error"});return json({error:"Cashfree sandbox could not be reached while raising the charge. Check Cashfree before retrying to avoid a duplicate."},502);}
+  if(!chargeResponse.ok)return json({error:String(chargeData.message||"Cashfree rejected the sandbox charge request.").slice(0,250),provider_code:String(chargeData.code||"").slice(0,80)||undefined,http_status:chargeResponse.status},chargeResponse.status===401||chargeResponse.status===403?502:400);
+  if(String(chargeData.subscription_id||"")!==subscriptionId||String(chargeData.payment_id||"")!==paymentId||String(chargeData.payment_type||"").toUpperCase()!=="CHARGE"||Number(chargeData.payment_amount)!==1)return json({error:"Cashfree returned an unexpected charge response. Do not retry; inspect the Cashfree sandbox subscription payment history."},502);
+  const now=Math.floor(Date.now()/1000);
+  await env.DB.prepare("INSERT INTO audit_events(id,actor_customer_id,actor_type,event_type,target_type,target_id,metadata_json,created_at) VALUES(?,NULL,'admin','cashfree.test_charge_created','cashfree_subscription',?,?,?)").bind(crypto.randomUUID(),subscriptionId,JSON.stringify({environment:"sandbox",payment_id:paymentId,payment_amount:1,currency:"INR",payment_type:"CHARGE",payment_status:chargeData.payment_status||"unknown"}),now).run();
+  return json({created:true,subscription_id:subscriptionId,payment_id:paymentId,payment_amount:1,currency:"INR",payment_status:chargeData.payment_status||"unknown",message:"Cashfree created the ₹1 sandbox On Demand charge request. No live payment was taken. Before simulation, Cashfree must show this payment as PENDING."},201);
+ }
+ if(m==="POST"&&p==="/api/admin/cashfree/test-charge-simulate"){
+  if(env.APP_ORIGIN!=="https://raynhost-portal-preview.mjcareer786.workers.dev")return json({error:"Cashfree payment simulation is disabled outside the RaynHost preview environment."},404);
+  if(!["owner","admin"].includes(a.role))return json({error:"You do not have permission to simulate Cashfree sandbox payments."},403);
+  if(!env.CASHFREE_CLIENT_ID||!env.CASHFREE_CLIENT_SECRET)return json({configured:false,message:"Cashfree sandbox credentials are not configured in this Worker."},503);
+  let d;try{d=await readBody(req)}catch{return json({error:"Invalid request"},400)}
+  const subscriptionId=String(d.subscription_id||"").trim(),paymentId=String(d.payment_id||"").trim(),outcome=String(d.outcome||"").toLowerCase();
+  if(!/^(?:raynhost-sandbox-[A-Za-z0-9_-]{3,60}|rh_[A-Za-z0-9_-]{10,70})$/.test(subscriptionId)||!/^rh_test_charge_[0-9]{10,14}_[a-f0-9]{8}$/.test(paymentId)||!["success","failed"].includes(outcome))return json({error:"Enter the subscription and payment IDs generated by the RaynHost sandbox charge test, and choose SUCCESS or FAILED."},400);
+  const headers={"x-client-id":env.CASHFREE_CLIENT_ID,"x-client-secret":env.CASHFREE_CLIENT_SECRET,"x-api-version":"2025-01-01","accept":"application/json","content-type":"application/json","x-request-id":crypto.randomUUID()};
+  let paymentResponse,paymentData={};
+  try{paymentResponse=await fetch("https://sandbox.cashfree.com/pg/subscriptions/"+encodeURIComponent(subscriptionId)+"/payments/"+encodeURIComponent(paymentId),{method:"GET",headers});paymentData=await paymentResponse.json().catch(()=>({}));}
+  catch(error){console.error("Cashfree sandbox payment status lookup failed",{errorName:error?.name||"Error"});return json({error:"Cashfree sandbox could not be reached while verifying the payment. No simulation was sent."},502);}
+  if(!paymentResponse.ok)return json({error:String(paymentData.message||"Cashfree could not verify this subscription payment.").slice(0,250),provider_code:String(paymentData.code||"").slice(0,80)||undefined},paymentResponse.status===401||paymentResponse.status===403?502:400);
+  if(String(paymentData.subscription_id||"")!==subscriptionId||String(paymentData.payment_id||"")!==paymentId||String(paymentData.payment_type||"").toUpperCase()!=="CHARGE"||Number(paymentData.payment_amount)!==1||String(paymentData.payment_currency||"INR").toUpperCase()!=="INR")return json({error:"The payment details do not match the selected RaynHost ₹1 sandbox charge. No simulation was sent."},409);
+  if(String(paymentData.payment_status||"").toUpperCase()!=="PENDING")return json({error:"Cashfree only permits simulation while the payment is PENDING. This payment is currently "+String(paymentData.payment_status||"unknown")+". No simulation was sent.",payment_status:paymentData.payment_status||"unknown"},409);
+  const simulation={payment_status:outcome==="success"?"SUCCESS":"FAILED"};
+  if(outcome==="failed")simulation.payment_error_code="ISSUER_NOT_AVAILABLE";
+  let simResponse,simData={};
+  try{simResponse=await fetch("https://sandbox.cashfree.com/pg/simulate",{method:"POST",headers:{...headers,"x-api-version":"2026-01-01","x-idempotency-key":crypto.randomUUID()},body:JSON.stringify({entity:"SUBS_PAYMENTS",entity_id:paymentId,entity_simulation:simulation})});simData=await simResponse.json().catch(()=>({}));}
+  catch(error){console.error("Cashfree sandbox payment simulation request failed",{errorName:error?.name||"Error"});return json({error:"Cashfree sandbox could not be reached during simulation. Check Cashfree before retrying."},502);}
+  if(!simResponse.ok)return json({error:String(simData.message||"Cashfree rejected the payment simulation.").slice(0,250),provider_code:String(simData.code||"").slice(0,80)||undefined,http_status:simResponse.status},simResponse.status===401||simResponse.status===403?502:400);
+  const now=Math.floor(Date.now()/1000);
+  await env.DB.prepare("INSERT INTO audit_events(id,actor_customer_id,actor_type,event_type,target_type,target_id,metadata_json,created_at) VALUES(?,NULL,'admin','cashfree.test_charge_simulated','cashfree_subscription_payment',?,?,?)").bind(crypto.randomUUID(),paymentId,JSON.stringify({environment:"sandbox",subscription_id:subscriptionId,payment_amount:1,currency:"INR",payment_status:simulation.payment_status,payment_error_code:simulation.payment_error_code||null,simulation_id:simData.simulation_id||null}),now).run();
+  return json({simulated:true,subscription_id:subscriptionId,payment_id:paymentId,payment_status:simulation.payment_status,simulation_id:simData.simulation_id||null,message:"Cashfree accepted the "+simulation.payment_status+" simulation for the ₹1 sandbox subscription payment. This does not change any RaynHost customer trial, invoice, or hosting order."});
+ }
  if(m==="POST"&&p==="/api/admin/cashfree/test-checkout-session"){
   if(env.APP_ORIGIN!=="https://raynhost-portal-preview.mjcareer786.workers.dev")return json({error:"Cashfree checkout-session test is disabled outside the RaynHost preview environment."},404);
   if(!["owner","admin"].includes(a.role))return json({error:"You do not have permission to run Cashfree sandbox tests."},403);
