@@ -202,7 +202,7 @@ async function api(req,env){const u=new URL(req.url),p=u.pathname,m=req.method;i
   const verified=await reconcileCashfreeTrial(env,subscriptionId,"customer_return");
   if(!verified.ok)return Response.redirect(env.APP_ORIGIN+"/portal.html?cashfree_return=verification_pending",303);
   if(verified.authorization_status==="ACTIVE"&&verified.trial_status==="trialing")return Response.redirect(env.APP_ORIGIN+"/portal.html?cashfree_return=success",303);
-  if(["FAILURE","FAILED"].includes(verified.authorization_status))return Response.redirect(env.APP_ORIGIN+"/portal.html?cashfree_return=failed",303);
+  if(verified.authorization_status==="FAILURE")return Response.redirect(env.APP_ORIGIN+"/portal.html?cashfree_return=failed",303);
   return Response.redirect(env.APP_ORIGIN+"/portal.html?cashfree_return=pending",303);
  }
  if(m==="POST"&&(!req.headers.get("Origin")||req.headers.get("Origin")!==env.APP_ORIGIN))return json({error:"Origin rejected"},403);if(!env.DB)return json({error:"Database unavailable"},503);
