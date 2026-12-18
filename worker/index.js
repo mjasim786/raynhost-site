@@ -132,7 +132,7 @@ async function handleCashfreeWebhook(req,env){
   // received/failed rows instead of acknowledging and permanently losing the event.
  }
  let outcome="ignored";
- if(eventType==="SUBSCRIPTION_AUTH_STATUS"&&subscriptionId&&["SUCCESS","ACTIVE"].includes(authorizationStatus)){
+ if(eventType==="SUBSCRIPTION_AUTH_STATUS"&&subscriptionId&&authorizationStatus==="ACTIVE"){
   const enrollment=await env.DB.prepare("SELECT id,billing_cycle,authorization_expires_at FROM trial_enrollments WHERE provider='cashfree' AND provider_subscription_ref=? AND status='pending_authorization' AND trial_starts_at IS NULL").bind(subscriptionId).first();
   if(enrollment&&Number(enrollment.authorization_expires_at)>now){
    const trialEnd=now+1209600;
@@ -145,7 +145,7 @@ async function handleCashfreeWebhook(req,env){
    if(Number(results?.[0]?.meta?.changes||0)===1)outcome="processed";
    else outcome="ignored";
   }
- }else if(eventType==="SUBSCRIPTION_AUTH_STATUS"&&["FAILED","FAILURE"].includes(authorizationStatus)&&subscriptionId){
+ }else if(eventType==="SUBSCRIPTION_AUTH_STATUS"&&authorizationStatus==="FAILURE"&&subscriptionId){
   const enrollment=await env.DB.prepare("SELECT id,customer_id,slot_number,authorization_expires_at FROM trial_enrollments WHERE provider='cashfree' AND provider_subscription_ref=? AND status='pending_authorization' AND trial_starts_at IS NULL").bind(subscriptionId).first();
   if(enrollment){
    const failedStatus=Number(enrollment.authorization_expires_at)>now?"payment_failed":"expired";
@@ -173,7 +173,7 @@ async function reconcileCashfreeTrial(env,subscriptionId,source){
  const authorizationStatus=String(data.authorization_details?.authorization_status||"PENDING").toUpperCase();
  const enrollment=await env.DB.prepare("SELECT id,customer_id,slot_number,status,trial_starts_at,authorization_expires_at FROM trial_enrollments WHERE provider='cashfree' AND provider_subscription_ref=?").bind(subscriptionId).first();
  if(!enrollment)return {ok:true,matched:false,authorization_status:authorizationStatus};
- if(["FAILURE","FAILED"].includes(authorizationStatus)&&enrollment.status==="pending_authorization"&&enrollment.trial_starts_at===null){
+ if(authorizationStatus==="FAILURE"&&enrollment.status==="pending_authorization"&&enrollment.trial_starts_at===null){
   const now=Math.floor(Date.now()/1000),failedStatus=Number(enrollment.authorization_expires_at)>now?"payment_failed":"expired";
   const changed=await env.DB.prepare("UPDATE trial_enrollments SET status=?,authorization_expires_at=NULL,provider_session_ref=NULL,provider_session_expires_at=NULL,updated_at=? WHERE id=? AND status='pending_authorization' AND trial_starts_at IS NULL").bind(failedStatus,now,enrollment.id).run();
   if(Number(changed.meta?.changes||0)===1){
@@ -915,7 +915,7 @@ async function adminApi(req,env,p,m){
     const trialEnd=now+1209600,authRef="PREVIEW-SIMULATED-"+eventId;
     const result=await env.DB.batch([
      env.DB.prepare("UPDATE trial_enrollments SET provider_authorization_ref=?,status='trialing',trial_starts_at=?,trial_ends_at=?,first_charge_at=?,first_charge_notice_sent_at=NULL,first_charge_notice_status='pending',next_billing_at=?,authorization_expires_at=NULL,updated_at=? WHERE id=? AND status='pending_authorization' AND trial_starts_at IS NULL").bind(authRef,now,trialEnd,trialEnd,trialEnd,now,id),
-     env.DB.prepare("INSERT INTO audit_events(id,actor_customer_id,actor_type,event_type,target_type,target_id,metadata_json,created_at) SELECT ?,NULL,'admin','trial.simulation_authorized','trial_enrollment',?,?,? WHERE EXISTS (SELECT 1 FROM trial_enrollments WHERE id=? AND status='trialing' AND trial_starts_at=?)").bind(eventId,id,JSON.stringify({simulation:true,environment:"preview",provider:"cashfree",authorization_status:"SUCCESS",trial_starts_at:now,trial_ends_at:trialEnd}),now,id,now)
+     env.DB.prepare("INSERT INTO audit_events(id,actor_customer_id,actor_type,event_type,target_type,target_id,metadata_json,created_at) SELECT ?,NULL,'admin','trial.simulation_authorized','trial_enrollment',?,?,? WHERE EXISTS (SELECT 1 FROM trial_enrollments WHERE id=? AND status='trialing' AND trial_starts_at=?)").bind(eventId,id,JSON.stringify({simulation:true,environment:"preview",provider:"cashfree",authorization_status:"ACTIVE",trial_starts_at:now,trial_ends_at:trialEnd}),now,id,now)
     ]);
     if(Number(result?.[0]?.meta?.changes||0)!==1)return json({error:"The enrollment changed before the simulation could be applied."},409);
     return json({message:"Preview simulation succeeded. The selected enrollment is now marked trialing for 14 days. No Cashfree mandate or payment was created.",status:"trialing",enrollment_id:id,slot_number:enrollment.slot_number,trial_starts_at:now,trial_ends_at:trialEnd});
@@ -923,7 +923,7 @@ async function adminApi(req,env,p,m){
    const eventType=outcome==="failed"?"trial.simulation_failed":"trial.simulation_pending";
    const prior=await env.DB.prepare("SELECT id FROM audit_events WHERE actor_type='admin' AND event_type=? AND target_type='trial_enrollment' AND target_id=? AND json_extract(metadata_json,'$.simulation')=1 LIMIT 1").bind(eventType,id).first();
    if(prior)return json({message:"This exact simulation was already recorded. The trial remains pending and no duplicate audit event was created.",status:"pending_authorization",enrollment_id:id,slot_number:enrollment.slot_number,duplicate:true});
-   await env.DB.prepare("INSERT INTO audit_events(id,actor_customer_id,actor_type,event_type,target_type,target_id,metadata_json,created_at) VALUES(?,NULL,'admin',?,'trial_enrollment',?,?,?)").bind(eventId,eventType,id,JSON.stringify({simulation:true,environment:"preview",provider:"cashfree",authorization_status:outcome==="failed"?"FAILED":"PENDING"}),now).run();
+   await env.DB.prepare("INSERT INTO audit_events(id,actor_customer_id,actor_type,event_type,target_type,target_id,metadata_json,created_at) VALUES(?,NULL,'admin',?,'trial_enrollment',?,?,?)").bind(eventId,eventType,id,JSON.stringify({simulation:true,environment:"preview",provider:"cashfree",authorization_status:outcome==="failed"?"FAILURE":"PENDING"}),now).run();
    return json({message:outcome==="failed"?"Failure simulation recorded. The trial remains pending and was not activated.":"Pending simulation recorded. The trial remains pending and was not activated.",status:"pending_authorization",enrollment_id:id,slot_number:enrollment.slot_number});
   }
   if(m==="POST"&&p==="/api/admin/trials/webhook-simulate"){
@@ -937,7 +937,7 @@ async function adminApi(req,env,p,m){
    if(!enrollment)return json({error:"Only a pending Cashfree enrollment can be tested. It may already be processed or belong to another provider."},409);
    if(!enrollment.provider_subscription_ref)return json({error:"This enrollment has no Cashfree subscription reference yet. Start its sandbox checkout first, then retry the signed webhook test."},409);
    const now=Math.floor(Date.now()/1000),timestamp=String(now);
-   const event={type:"SUBSCRIPTION_AUTH_STATUS",event_time:new Date(now*1000).toISOString(),data:{subscription_id:enrollment.provider_subscription_ref,authorization_details:{authorization_status:"SUCCESS"},payment_id:"PREVIEW-WEBHOOK-"+crypto.randomUUID()}};
+   const event={type:"SUBSCRIPTION_AUTH_STATUS",event_time:new Date(now*1000).toISOString(),data:{subscription_id:enrollment.provider_subscription_ref,authorization_details:{authorization_status:"ACTIVE"},payment_id:"PREVIEW-WEBHOOK-"+crypto.randomUUID()}};
    const raw=JSON.stringify(event);
    let signature;
    try{
