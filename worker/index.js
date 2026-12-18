@@ -221,7 +221,7 @@ if(m==="POST"&&p==="/api/profile/avatar"){
  const bytes=atob(match[2]);
  if(bytes.length>220000)return json({error:"Profile photo must be 220 KB or smaller."},400);
  const now=Math.floor(Date.now()/1000);
- if(!await enforceCustomerRateLimit(env,"register",[{type:"customer",value:customer.id,windowSeconds:3600,maxAttempts:5}],now))return json({error:"Too many profile updates. Please try again later."},429);
+ if(!await enforceCustomerRateLimit(env,"register",[{type:"profile_avatar",value:customer.id,windowSeconds:3600,maxAttempts:5}],now))return json({error:"Too many profile updates. Please try again later."},429);
  const updated=await env.DB.prepare("UPDATE customers SET avatar_data_url=?,updated_at=? WHERE id=? AND status='active' AND email_verified_at IS NOT NULL RETURNING id").bind(data,now,customer.id).first();
  if(!updated)return json({error:"Your profile photo could not be saved. Please sign in again."},401);
  await env.DB.prepare("INSERT INTO audit_events(id,actor_customer_id,actor_type,event_type,target_type,target_id,metadata_json,created_at) VALUES(?,?,'customer','customer.profile_photo_updated','customer',?,?,?)").bind(crypto.randomUUID(),customer.id,customer.id,JSON.stringify({format:match[1],bytes:bytes.length}),now).run();
@@ -234,7 +234,7 @@ if(m==="POST"&&p==="/api/profile/name"){
  const name=String(d.name||"").normalize("NFC").trim().replace(/\s+/g," ");
  if(name.length<2||name.length>100||!/^\p{L}[\p{L}\p{M} .'-]{1,99}$/u.test(name)||name.includes("@")||/\b(?:https?:|www\.)/i.test(name))return json({error:"Enter your real first and last name using letters, spaces, apostrophes, periods, or hyphens. Email addresses and usernames are not accepted."},400);
  const now=Math.floor(Date.now()/1000);
- if(!await enforceCustomerRateLimit(env,"register",[{type:"customer",value:customer.id,windowSeconds:3600,maxAttempts:5}],now))return json({error:"Too many profile updates. Please try again later."},429);
+ if(!await enforceCustomerRateLimit(env,"register",[{type:"profile_name",value:customer.id,windowSeconds:3600,maxAttempts:5}],now))return json({error:"Too many profile updates. Please try again later."},429);
  const updated=await env.DB.prepare("UPDATE customers SET full_name=?,updated_at=? WHERE id=? AND status='active' AND email_verified_at IS NOT NULL RETURNING full_name").bind(name,now,customer.id).first();
  if(!updated)return json({error:"Your profile could not be updated. Please sign in again."},401);
  await env.DB.prepare("INSERT INTO audit_events(id,actor_customer_id,actor_type,event_type,target_type,target_id,metadata_json,created_at) VALUES(?,?,'customer','customer.profile_name_updated','customer',?,?,?)").bind(crypto.randomUUID(),customer.id,customer.id,JSON.stringify({field:"full_name"}),now).run();
