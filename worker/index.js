@@ -248,8 +248,8 @@ if(m==="POST"&&p==="/api/trials/enroll"){
  const currency=String(d.currency||"USD").toUpperCase(),priceSet=PRICE_BOOK[currency];if(!priceSet)return json({error:"Choose a supported billing currency."},400);const now=Math.floor(Date.now()/1000),amount=priceSet.starter*(cycle==="monthly"?1:10),consentVersion="starter-trial-v3";
  const consentText="I request a 14-day Starter Local WordPress hosting trial for the first 25 eligible clients. I understand that payment details and recurring-payment authorization must be completed with the payment provider before the trial can begin. The selected plan price is "+minorToMajor(amount,currency)+" "+currency+" "+(cycle==="monthly"?"monthly":"annually")+", but no automatic post-trial hosting charge is enabled in the current RaynHost preview workflow. The end of the trial does not by itself authorize a charge. Before any paid conversion, RaynHost will disclose the amount, schedule and renewal terms, explain how to cancel, obtain any required customer authorization, and provide any required pre-debit notice. The existing 30-day refund policy applies from the first successful paid charge.";
  const consentHash=await hash(consentText);
- const existing=await env.DB.prepare("SELECT id,status,slot_number FROM trial_enrollments WHERE customer_id=?").bind(customer.id).first();
- if(existing && !["expired","cancelled","payment_failed"].includes(existing.status)){
+ const existing=await env.DB.prepare("SELECT id,status,slot_number,trial_starts_at FROM trial_enrollments WHERE customer_id=?").bind(customer.id).first();
+ if(existing && (!["expired","cancelled","payment_failed"].includes(existing.status) || existing.trial_starts_at!==null)){
   return json({error:"A launch-trial request already exists for this account. Check its status before requesting another place.",enrollment:existing},409);
  }
  let slot=await env.DB.prepare("SELECT slot_number FROM trial_offer_slots WHERE claimed_by_customer_id=?").bind(customer.id).first();
@@ -265,7 +265,7 @@ if(m==="POST"&&p==="/api/trials/enroll"){
  const id=existing?.id||crypto.randomUUID(),expires=now+1800;
  try{
   if(existing){
-   await env.DB.prepare("UPDATE trial_enrollments SET slot_number=?,billing_cycle=?,amount_minor=?,currency=?,provider='cashfree',status='pending_authorization',consent_version=?,consent_text_hash=?,consented_at=?,authorization_expires_at=?,trial_starts_at=NULL,trial_ends_at=NULL,next_billing_at=NULL,cancelled_at=NULL,provider_subscription_ref=NULL,provider_authorization_ref=NULL,provider_session_ref=NULL,provider_session_expires_at=NULL,updated_at=? WHERE customer_id=? AND status IN ('expired','cancelled','payment_failed')").bind(slot.slot_number,cycle,amount,currency,consentVersion,consentHash,now,expires,now,customer.id).run();
+   await env.DB.prepare("UPDATE trial_enrollments SET slot_number=?,billing_cycle=?,amount_minor=?,currency=?,provider='cashfree',status='pending_authorization',consent_version=?,consent_text_hash=?,consented_at=?,authorization_expires_at=?,trial_starts_at=NULL,trial_ends_at=NULL,next_billing_at=NULL,cancelled_at=NULL,provider_subscription_ref=NULL,provider_authorization_ref=NULL,provider_session_ref=NULL,provider_session_expires_at=NULL,updated_at=? WHERE customer_id=? AND status IN ('expired','cancelled','payment_failed') AND trial_starts_at IS NULL").bind(slot.slot_number,cycle,amount,currency,consentVersion,consentHash,now,expires,now,customer.id).run();
   }else{
    await env.DB.prepare("INSERT INTO trial_enrollments(id,customer_id,slot_number,plan_id,billing_cycle,amount_minor,currency,provider,status,consent_version,consent_text_hash,consented_at,authorization_expires_at,created_at,updated_at) VALUES(?,?,?,'starter',?,?,?,'cashfree','pending_authorization',?,?,?,?,?,?)").bind(id,customer.id,slot.slot_number,cycle,amount,currency,consentVersion,consentHash,now,expires,now,now).run();
   }
@@ -327,6 +327,42 @@ if(m==="GET"&&p==="/api/trials/cashfree-status"){
   const verified=await reconcileCashfreeTrial(env,enrollment.provider_subscription_ref,"customer_status_check");
   if(!verified.ok)return json({error:"Cashfree authorization could not be verified yet. Your trial has not been activated by this status check.",reason:verified.reason},502);
   return json({status:verified.authorization_status,trial_status:verified.trial_status||enrollment.status,verified_by:"cashfree_api",trial_activation:"verified_active_only",trial_activated:!!verified.trial_activated});
+ }
+ if(m==="POST"&&p==="/api/trials/cancel"){
+  if(env.APP_ORIGIN!=="https://raynhost-portal-preview.mjcareer786.workers.dev")return json({error:"Trial cancellation is available only in the RaynHost preview environment."},404);
+  const customer=await me(req,env);if(!customer)return json({error:"Please sign in to cancel your trial."},401,getCookie(req)?{"set-cookie":clearCookie()}:{});
+  const enrollment=await env.DB.prepare("SELECT id,slot_number,status,trial_starts_at,provider,provider_subscription_ref FROM trial_enrollments WHERE customer_id=? ORDER BY created_at DESC LIMIT 1").bind(customer.id).first();
+  if(!enrollment||!["pending_authorization","trialing"].includes(enrollment.status))return json({error:"There is no cancellable trial reservation or active trial on this account."},409);
+  const providerRef=String(enrollment.provider_subscription_ref||"");let providerCancelled=false;
+  if(providerRef){
+   if(enrollment.provider!=="cashfree")return json({error:"This payment provider cancellation flow is not configured. Your trial remains unchanged."},409);
+   if(!env.CASHFREE_CLIENT_ID||!env.CASHFREE_CLIENT_SECRET)return json({error:"Cashfree cancellation verification is not configured. Your trial remains unchanged."},503);
+   const headers={"accept":"application/json","content-type":"application/json","x-api-version":"2025-01-01","x-client-id":env.CASHFREE_CLIENT_ID,"x-client-secret":env.CASHFREE_CLIENT_SECRET};
+   let providerResponse,providerData={};
+   try{providerResponse=await fetch("https://sandbox.cashfree.com/pg/subscriptions/"+encodeURIComponent(providerRef),{method:"GET",headers});providerData=await providerResponse.json().catch(()=>({}));}
+   catch(error){console.error("Cashfree cancellation status lookup failed",{errorName:error?.name||"Error"});return json({error:"Cashfree could not be reached to verify cancellation. Your trial remains unchanged."},502);}
+   if(!providerResponse.ok||String(providerData.subscription_id||"")!==providerRef)return json({error:"Cashfree subscription could not be verified. Your trial remains unchanged."},502);
+   let providerStatus=String(providerData.subscription_status||"").toUpperCase();
+   if(providerStatus!=="CANCELLED"){
+    try{providerResponse=await fetch("https://sandbox.cashfree.com/pg/subscriptions/"+encodeURIComponent(providerRef)+"/manage",{method:"POST",headers,body:JSON.stringify({subscription_id:providerRef,action:"CANCEL"})});providerData=await providerResponse.json().catch(()=>({}));}
+    catch(error){console.error("Cashfree subscription cancellation request failed",{errorName:error?.name||"Error"});return json({error:"Cashfree cancellation could not be confirmed. Your trial remains unchanged; please retry or contact support."},502);}
+    if(!providerResponse.ok||String(providerData.subscription_id||providerRef)!==providerRef){console.error("Cashfree subscription cancellation rejected",{httpStatus:providerResponse.status,providerCode:String(providerData.code||"").slice(0,80)});return json({error:"Cashfree did not confirm subscription cancellation. Your trial remains unchanged."},502);}
+    try{providerResponse=await fetch("https://sandbox.cashfree.com/pg/subscriptions/"+encodeURIComponent(providerRef),{method:"GET",headers});providerData=await providerResponse.json().catch(()=>({}));}
+    catch(error){console.error("Cashfree post-cancellation verification failed",{errorName:error?.name||"Error"});return json({error:"Cashfree received the cancellation request, but final status could not be verified. Refresh your trial status or contact support before retrying."},502);}
+    if(!providerResponse.ok||String(providerData.subscription_id||"")!==providerRef)return json({error:"Cashfree cancellation was requested, but its final status could not be verified. Contact support before retrying."},502);
+    providerStatus=String(providerData.subscription_status||"").toUpperCase();
+   }
+   if(providerStatus!=="CANCELLED")return json({error:"Cashfree has not confirmed CANCELLED status yet. Your RaynHost trial remains unchanged; check again shortly."},409);
+   providerCancelled=true;
+  }
+  const now=Math.floor(Date.now()/1000),priorStatus=enrollment.status,trialHadStarted=enrollment.trial_starts_at!==null,auditId=crypto.randomUUID();
+  const results=await env.DB.batch([
+   env.DB.prepare("UPDATE trial_enrollments SET status='cancelled',cancelled_at=?,authorization_expires_at=NULL,provider_session_ref=NULL,provider_session_expires_at=NULL,updated_at=? WHERE id=? AND customer_id=? AND status=? AND provider_subscription_ref IS ?").bind(now,now,enrollment.id,customer.id,priorStatus,providerRef||null),
+   env.DB.prepare("UPDATE trial_offer_slots SET claimed_by_customer_id=NULL,claimed_at=NULL WHERE slot_number=? AND claimed_by_customer_id=? AND EXISTS (SELECT 1 FROM trial_enrollments WHERE id=? AND customer_id=? AND status='cancelled' AND cancelled_at=?)").bind(enrollment.slot_number,customer.id,enrollment.id,customer.id,now),
+   env.DB.prepare("INSERT INTO audit_events(id,actor_customer_id,actor_type,event_type,target_type,target_id,metadata_json,created_at) SELECT ?,?,'customer','trial.cancelled_by_customer','trial_enrollment',?,?,? WHERE EXISTS (SELECT 1 FROM trial_enrollments WHERE id=? AND customer_id=? AND status='cancelled' AND cancelled_at=?)").bind(auditId,customer.id,enrollment.id,JSON.stringify({previous_status:priorStatus,trial_had_started:trialHadStarted,provider:enrollment.provider,provider_cancelled:providerCancelled}),now,enrollment.id,customer.id,now)
+  ]);
+  if(Number(results?.[0]?.meta?.changes||0)!==1)return json({error:"Your trial changed while cancellation was processing. Refresh the page to check its current status."},409);
+  return json({cancelled:true,trial_had_started:trialHadStarted,provider_cancelled:providerCancelled,message:trialHadStarted?"Your trial has been cancelled and Cashfree confirmed subscription cancellation. No further RaynHost charges will be initiated.":"Your launch-trial reservation has been cancelled. No trial or payment was started."});
  }
  if(m==="POST"&&p==="/api/trials/contact"){
  const customer=await me(req,env);if(!customer)return json({error:"Please sign in to update your trial contact details."},401,getCookie(req)?{"set-cookie":clearCookie()}:{});
