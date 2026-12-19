@@ -264,7 +264,7 @@ if(m==="POST"&&p==="/api/profile/name"){
  if(!customer)return json({error:"Please sign in to update your profile."},401,getCookie(req)?{"set-cookie":clearCookie()}:{});
  let d;try{d=await readBody(req)}catch{return json({error:"Invalid request"},400)}
  const name=String(d.name||"").normalize("NFC").trim().replace(/\s+/g," ");
- if(name.length<2||name.length>100||!/^\p{L}[\p{L}\p{M} .'-]{1,99}$/u.test(name)||name.includes("@")||/\b(?:https?:|www\.)/i.test(name))return json({error:"Enter your real first and last name using letters, spaces, apostrophes, periods, or hyphens. Email addresses and usernames are not accepted."},400);
+ if(name.length<3||name.length>100||!/^[\p{L}][\p{L}\p{M}.'-]*(?:\s+[\p{L}][\p{L}\p{M}.'-]*)+$/u.test(name)||name.includes("@")||/\b(?:https?:|www\.)/i.test(name))return json({error:"Enter both your real first and last name using letters, spaces, apostrophes, periods, or hyphens. Email addresses and usernames are not accepted."},400);
  const now=Math.floor(Date.now()/1000);
  if(!await enforceCustomerRateLimit(env,"register",[{type:"profile_name",value:customer.id,windowSeconds:3600,maxAttempts:5}],now))return json({error:"Too many profile updates. Please try again later."},429);
  const updated=await env.DB.prepare("UPDATE customers SET full_name=?,updated_at=? WHERE id=? AND status='active' AND email_verified_at IS NOT NULL RETURNING full_name").bind(name,now,customer.id).first();
@@ -312,6 +312,8 @@ if(m==="POST"&&p==="/api/trials/cashfree-checkout"){
  const enrollment=await env.DB.prepare("SELECT t.id,t.status,t.currency,t.amount_minor,t.billing_cycle,t.customer_phone,t.provider_subscription_ref,t.provider_session_ref,t.provider_session_expires_at,t.authorization_expires_at,c.email,c.full_name FROM trial_enrollments t JOIN customers c ON c.id=t.customer_id WHERE t.customer_id=? ORDER BY t.created_at DESC LIMIT 1").bind(customer.id).first();
  if(!enrollment||enrollment.status!=="pending_authorization"||!enrollment.authorization_expires_at||enrollment.authorization_expires_at<=now)return json({error:"Your trial reservation has expired. Please reserve a new place before authorizing."},409);
  if(enrollment.currency!=="INR")return json({error:"Cashfree eNACH authorization is currently available only for INR trial reservations."},400);
+ const customerName=String(enrollment.full_name||"").normalize("NFC").trim().replace(/\s+/g," ");
+ if(!/^[\p{L}][\p{L}\p{M}.'-]*(?:\s+[\p{L}][\p{L}\p{M}.'-]*)+$/u.test(customerName))return json({error:"Add your real first and last name in Profile details before continuing to Cashfree authorization."},400);
  const phone=String(enrollment.customer_phone||"");
  if(!/^[6-9][0-9]{9}$/.test(phone))return json({error:"Save a valid Indian mobile number before continuing."},400);
  if(enrollment.provider_session_ref&&enrollment.provider_session_expires_at>now)return json({subscription_session_id:enrollment.provider_session_ref,environment:"sandbox",reused:true});
@@ -321,7 +323,7 @@ if(m==="POST"&&p==="/api/trials/cashfree-checkout"){
  const expiry=new Date(enrollment.authorization_expires_at*1000).toISOString();
  const payload={
   subscription_id:subscriptionId,
-  customer_details:{customer_name:String(enrollment.full_name||"RaynHost customer").slice(0,100),customer_email:enrollment.email,customer_phone:phone},
+  customer_details:{customer_name:customerName.slice(0,100),customer_email:enrollment.email,customer_phone:phone},
   plan_details:{plan_name:"RaynHost Starter Local "+enrollment.billing_cycle,plan_type:"ON_DEMAND",plan_amount:amount,plan_max_amount:amount,plan_max_cycles:0,plan_currency:"INR",plan_note:"RaynHost 14-day Starter Local trial; first charge requires separate merchant initiation."},
   authorization_details:{authorization_amount:1,authorization_amount_refund:false,payment_methods:["enach"]},
   subscription_meta:{return_url:env.APP_ORIGIN+"/api/trials/cashfree-return",notification_channel:["EMAIL","SMS"],session_id_expiry:expiry}
