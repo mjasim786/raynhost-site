@@ -40,7 +40,7 @@ async function loadTrialStatus(){
    history.replaceState({},document.title,location.pathname);
   }
   if(!e){setFormState(false,defaultButtonLabel);status.textContent="Offer availability is limited to 25 clients. No trial request is currently recorded.";return}
-  const locked=["pending_authorization","authorized","trialing","active"].includes(e.status);
+  const locked=["pending_authorization","authorized","trialing","active","trial_expired"].includes(e.status);
   const pendingFields=form.querySelectorAll(":scope > label, :scope > select, :scope > button, :scope > p.small:not(#trial-status)");
   pendingFields.forEach(node=>node.hidden=e.status==="pending_authorization");
   status.classList.toggle("trial-pending-highlight",e.status==="pending_authorization");
@@ -51,7 +51,7 @@ async function loadTrialStatus(){
   const checkoutSection=document.querySelector("#trial-checkout-section");
   if(checkoutSection)checkoutSection.hidden=!(e.status==="pending_authorization"&&e.currency==="INR"&&!!e.customer_phone);
   if(locked){
-   const label=e.status==="pending_authorization"?"Reservation pending":e.status==="trialing"?"Trial active":"Offer already in progress";
+   const label=e.status==="pending_authorization"?"Reservation pending":e.status==="trialing"?"Trial active":e.status==="trial_expired"?"Trial completed":"Offer already in progress";
    setFormState(true,label);
   }else{
    pendingFields.forEach(node=>node.hidden=false);
@@ -62,6 +62,8 @@ async function loadTrialStatus(){
    status.textContent="Your reservation "+String(e.id||"").slice(0,8).toUpperCase()+" is pending and we will update you shortly.";
   }else if(e.status==="trialing"){
    status.textContent="Your 14-day trial is active until "+new Date(e.trial_ends_at*1000).toLocaleString()+". Selected billing: "+amount+" / "+e.billing_cycle+".";
+  }else if(e.status==="trial_expired"){
+   status.textContent="Your 14-day launch trial has ended. Automatic charging is not enabled. Your launch offer has been used; please contact RaynHost to discuss hosting options.";
   }else if(e.status==="expired"||e.status==="cancelled"||e.status==="payment_failed"){
    status.textContent=e.status==="payment_failed"?"Cashfree authorization was unsuccessful. Your trial has not started and no payment was taken. You may reserve again if a launch place is available.":"Your previous launch-trial reservation has "+e.status+". You may submit a new request if launch places remain. No trial was started and no payment was taken.";
   }else if(e.status==="authorized"){
