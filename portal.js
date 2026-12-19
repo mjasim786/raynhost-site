@@ -39,10 +39,13 @@ async function loadTrialStatus(){
    }catch(error){returnMessage="Cashfree returned you to RaynHost, but authorization could not be verified yet. Your trial has not started. Please refresh shortly."}
    history.replaceState({},document.title,location.pathname);
   }
-  if(!e){setFormState(false,defaultButtonLabel);status.textContent="Offer availability is limited to 25 clients. No trial request is currently recorded.";return}
-  const locked=["pending_authorization","authorized","trialing","active","trial_expired"].includes(e.status);
+  const cancelButton=document.querySelector("#trial-cancel-button");
+  if(!e){if(cancelButton)cancelButton.hidden=true;setFormState(false,defaultButtonLabel);status.textContent="Offer availability is limited to 25 clients. No trial request is currently recorded.";return}
+  const trialWasCancelled=e.status==="cancelled"&&e.trial_starts_at!==null;
+  const locked=["pending_authorization","authorized","trialing","active","trial_expired"].includes(e.status)||trialWasCancelled;
   const pendingFields=form.querySelectorAll(":scope > label, :scope > select, :scope > button, :scope > p.small:not(#trial-status)");
-  pendingFields.forEach(node=>node.hidden=e.status==="pending_authorization");
+  pendingFields.forEach(node=>node.hidden=e.status==="pending_authorization"||trialWasCancelled);
+  if(cancelButton){cancelButton.hidden=!["pending_authorization","trialing"].includes(e.status);cancelButton.textContent=e.status==="trialing"?"Cancel trial and stop subscription":"Cancel reservation";}
   status.classList.toggle("trial-pending-highlight",e.status==="pending_authorization");
   const contactSection=document.querySelector("#trial-contact-section"),contactInput=document.querySelector("#trial-phone"),contactButton=document.querySelector("#trial-contact-submit");
   if(contactSection){contactSection.hidden=!(e.status==="pending_authorization"&&e.currency==="INR"&&!e.customer_phone);}
@@ -51,7 +54,7 @@ async function loadTrialStatus(){
   const checkoutSection=document.querySelector("#trial-checkout-section");
   if(checkoutSection)checkoutSection.hidden=!(e.status==="pending_authorization"&&e.currency==="INR"&&!!e.customer_phone);
   if(locked){
-   const label=e.status==="pending_authorization"?"Reservation pending":e.status==="trialing"?"Trial active":e.status==="trial_expired"?"Trial completed":"Offer already in progress";
+   const label=e.status==="pending_authorization"?"Reservation pending":e.status==="trialing"?"Trial active":e.status==="trial_expired"?"Trial completed":trialWasCancelled?"Trial cancelled":"Offer already in progress";
    setFormState(true,label);
   }else{
    pendingFields.forEach(node=>node.hidden=false);
@@ -64,6 +67,8 @@ async function loadTrialStatus(){
    status.textContent="Your 14-day trial is active until "+new Date(e.trial_ends_at*1000).toLocaleString()+". Selected billing: "+amount+" / "+e.billing_cycle+".";
   }else if(e.status==="trial_expired"){
    status.textContent="Your 14-day launch trial has ended. Automatic charging is not enabled. Your launch offer has been used; please contact RaynHost to discuss hosting options.";
+  }else if(e.status==="cancelled"&&trialWasCancelled){
+   status.textContent="Your 14-day launch trial was cancelled. This account cannot reserve another free launch trial. No further RaynHost charges will be initiated.";
   }else if(e.status==="expired"||e.status==="cancelled"||e.status==="payment_failed"){
    status.textContent=e.status==="payment_failed"?"Cashfree authorization was unsuccessful. Your trial has not started and no payment was taken. You may reserve again if a launch place is available.":"Your previous launch-trial reservation has "+e.status+". You may submit a new request if launch places remain. No trial was started and no payment was taken.";
   }else if(e.status==="authorized"){
@@ -76,6 +81,15 @@ async function loadTrialStatus(){
   if(returnMessage)status.textContent=returnMessage;
  }catch(error){setFormState(false,defaultButtonLabel);status.textContent="We couldn't load your launch-trial status: "+error.message+". Please refresh and try again."}
 }
+document.querySelector("#trial-cancel-button")?.addEventListener("click",async()=>{
+ const button=document.querySelector("#trial-cancel-button"),status=document.querySelector("#trial-status");
+ if(!button||button.disabled)return;
+ const active=button.textContent.includes("trial");
+ if(!confirm(active?"Cancel your 14-day trial now and request cancellation of its Cashfree subscription? This ends the trial immediately.":"Cancel your pending launch-trial reservation and its Cashfree subscription, if one exists?"))return;
+ button.disabled=true;button.textContent="Cancelling…";status.textContent="Verifying cancellation with RaynHost and Cashfree…";
+ try{const result=await post("trials/cancel",{});status.textContent=result.message||"Your trial reservation was cancelled.";await loadTrialStatus()}
+ catch(error){status.textContent=error.message;button.disabled=false;await loadTrialStatus()}
+});
 document.querySelector("#trial-contact-form")?.addEventListener("submit",async event=>{
  event.preventDefault();const form=event.currentTarget,button=form.querySelector("#trial-contact-submit"),status=document.querySelector("#trial-contact-status");
  if(button.disabled)return;button.disabled=true;button.textContent="Saving…";status.textContent="Saving your mobile number…";
