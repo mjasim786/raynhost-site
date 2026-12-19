@@ -303,7 +303,7 @@ CREATE TABLE IF NOT EXISTS trial_enrollments (
   status TEXT NOT NULL DEFAULT 'pending_authorization' CHECK (
     status IN (
       'pending_authorization', 'authorized', 'trialing', 'active',
-      'cancelled', 'expired', 'payment_failed', 'refunded'
+      'cancelled', 'expired', 'trial_expired', 'payment_failed', 'refunded'
     )
   ),
   consent_version TEXT NOT NULL,
