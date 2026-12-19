@@ -123,7 +123,7 @@ async function handleCashfreeWebhook(req,env){
  const paymentType=String(data.payment_type||"").toUpperCase().slice(0,40);
  const merchantPaymentId=String(data.payment_id||"").slice(0,200);
  const providerPaymentId=String(data.cf_payment_id||data.payment_gateway_details?.gateway_payment_id||merchantPaymentId).slice(0,200);
- const paymentCurrency=String(data.payment_currency||"").toUpperCase().slice(0,3);
+ const paymentCurrencyFromEvent=String(data.payment_currency||"").toUpperCase().slice(0,3);
  const paymentAmount=Number(data.payment_amount);
  const failureReason=String(data.failure_details?.failure_reason||data.failureDetails?.failureReason||"").replace(/[^A-Za-z0-9 _.,:;()/-]/g,"").slice(0,200)||null;
  const retryAttempts=Math.max(0,Math.min(100,Number(data.retry_attempts)||0));
@@ -169,10 +169,13 @@ async function handleCashfreeWebhook(req,env){
   }
  }else if(["SUBSCRIPTION_PAYMENT_SUCCESS","SUBSCRIPTION_PAYMENT_FAILED","SUBSCRIPTION_PAYMENT_CANCELLED"].includes(eventType)){
   const expectedStatus=eventType==="SUBSCRIPTION_PAYMENT_SUCCESS"?"SUCCESS":eventType==="SUBSCRIPTION_PAYMENT_FAILED"?"FAILED":"CANCELLED";
-  const amountMinor=Number.isFinite(paymentAmount)&&paymentAmount>0&&paymentCurrency.length===3?Math.round(paymentAmount*currencyScale(paymentCurrency)):0;
-  if(subscriptionId&&providerPaymentId&&paymentType==="CHARGE"&&paymentStatus===expectedStatus&&amountMinor>0){
+  if(subscriptionId&&providerPaymentId&&paymentType==="CHARGE"&&paymentStatus===expectedStatus&&Number.isFinite(paymentAmount)&&paymentAmount>0){
    const enrollment=await env.DB.prepare("SELECT id,amount_minor,currency,status,first_charge_at FROM trial_enrollments WHERE provider='cashfree' AND provider_subscription_ref=? AND status IN ('trialing','trial_expired','active')").bind(subscriptionId).first();
-   if(enrollment&&Number(enrollment.amount_minor)===amountMinor&&String(enrollment.currency).toUpperCase()===paymentCurrency){
+   // Cashfree subscription payment entities may omit payment_currency. In that case,
+   // use the currency fixed on the matched enrollment; never infer it from the browser.
+   const paymentCurrency=paymentCurrencyFromEvent||String(enrollment?.currency||"").toUpperCase().slice(0,3);
+   const amountMinor=paymentCurrency.length===3?Math.round(paymentAmount*currencyScale(paymentCurrency)):0;
+   if(enrollment&&amountMinor>0&&Number(enrollment.amount_minor)===amountMinor&&String(enrollment.currency).toUpperCase()===paymentCurrency){
     const paymentOutcome=expectedStatus==="SUCCESS"?"success":expectedStatus==="FAILED"?"failed":"cancelled";
     const saved=await env.DB.prepare("INSERT OR IGNORE INTO trial_subscription_payments(id,enrollment_id,provider,provider_payment_id,merchant_payment_id,event_type,payment_type,status,amount_minor,currency,schedule_date,event_time,retry_attempts,failure_reason,received_at,created_at) VALUES(?,?,'cashfree',?,?,?,?,?,?,?,?,?,?,?,?,?)").bind(crypto.randomUUID(),enrollment.id,providerPaymentId,merchantPaymentId||null,eventType,paymentType,paymentOutcome,amountMinor,paymentCurrency,scheduleDate,eventTime,retryAttempts,failureReason,now,now).run();
     if(Number(saved.meta?.changes||0)===1){
