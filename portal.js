@@ -158,6 +158,31 @@ async function loadDashboard(){
   document.querySelector("#orders").replaceChildren(make("p","","Your orders or invoices are temporarily unavailable."));
   showMessage(message,"Orders and invoices: "+error.message,true);
  }
+ await loadSubscriptionPayments();
+}
+async function loadSubscriptionPayments(){
+ const root=document.querySelector("#subscription-payments");if(!root)return;
+ try{const data=await api("subscription-payments");renderSubscriptionPayments(data.payments||[])}
+ catch(error){root.replaceChildren(make("p","","Your recurring payment history is temporarily unavailable. Please refresh the page."))}
+}
+function renderSubscriptionPayments(payments){
+ const root=document.querySelector("#subscription-payments");if(!root)return;root.replaceChildren();
+ if(!payments.length){root.append(make("p","","No recurring subscription payments have been recorded for your account yet."));return}
+ for(const payment of payments){
+  const card=make("article","order-card"),head=make("div","order-card-head");
+  const eventLabel=payment.event_type==="SUBSCRIPTION_PAYMENT_SUCCESS"?"Subscription payment successful":payment.event_type==="SUBSCRIPTION_PAYMENT_FAILED"?"Subscription payment failed":"Subscription payment cancelled";
+  head.append(make("h3","",eventLabel),make("span","order-status",String(payment.status||"unknown").replaceAll("_"," ")));
+  card.append(head);
+  const planName=payment.plan_id==="starter"?"Starter Local":payment.plan_id==="business"?"Business WordPress":payment.plan_id==="managed"?"Managed Care + Hosting":"WordPress Hosting";
+  card.append(make("p","",planName+" · "+String(payment.billing_cycle||"").replaceAll("_"," ")));
+  card.append(make("p","",money(payment.amount_minor,payment.currency)));
+  const received=payment.received_at?new Date(payment.received_at*1000).toLocaleString():"Not available";
+  card.append(make("p","small","Received "+received));
+  if(payment.schedule_date)card.append(make("p","small","Scheduled date: "+payment.schedule_date));
+  if(Number(payment.retry_attempts)>0)card.append(make("p","small","Retry attempts: "+payment.retry_attempts));
+  if(payment.failure_reason)card.append(make("p","small","Reason: "+payment.failure_reason));
+  root.append(card);
+ }
 }
 function renderPlans(plans){const grid=document.querySelector("#plans"),select=document.querySelector("#order-plan");grid.replaceChildren();select.replaceChildren();for(const plan of plans){const option=make("option","",plan.name+" — "+money(plan.monthly_amount,plan.currency)+"/month");option.value=plan.id;select.append(option);const card=make("article","plan-card"+(plan.featured?" featured":""));if(plan.featured)card.append(make("span","plan-badge","Most popular"));card.append(make("h3","",plan.name),make("p","plan-description",plan.description),make("p","plan-price",money(plan.monthly_amount,plan.currency)),make("span","small","per month · annual billing is 10× monthly"));const list=make("ul","plan-features");for(const feature of plan.features||[])list.append(make("li","",feature));card.append(list);const choose=make("button","plan-select","Choose this plan");choose.type="button";choose.addEventListener("click",()=>{select.value=plan.id;document.querySelector("#order-form").scrollIntoView({behavior:"smooth",block:"center"})});card.append(choose);grid.append(card)}}
 function renderOrders(orders,invoices,customer){
