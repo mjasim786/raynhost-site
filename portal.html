@@ -29,10 +29,12 @@
             <p id="profile-photo-status" class="small" role="status" aria-live="polite"></p>
           </div>
           <form id="profile-form" class="order-form">
-            <label for="profile-name">Full name</label>
-            <input id="profile-name" name="name" type="text" autocomplete="name" minlength="2" maxlength="100" required title="Enter your real name, not an email address or username.">
+            <label for="profile-first-name">First name</label>
+            <input id="profile-first-name" name="first_name" type="text" autocomplete="given-name" minlength="1" maxlength="50" required title="Enter your real first name.">
+            <label for="profile-last-name">Last name</label>
+            <input id="profile-last-name" name="last_name" type="text" autocomplete="family-name" minlength="1" maxlength="50" required title="Enter your real last name.">
             <button id="save-profile" type="submit">Save profile name</button>
-            <p class="small">Use your real first and last name. Email addresses and usernames are not accepted. This name is used when RaynHost creates your Cashfree authorization request.</p>
+            <p class="small">Enter your real first name and last name separately. Email addresses and usernames are not accepted. RaynHost combines these fields for billing and Cashfree authorization.</p>
             <p id="profile-status" class="small" role="status" aria-live="polite"></p>
           </form>
         </div>
