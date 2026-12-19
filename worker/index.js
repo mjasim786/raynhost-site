@@ -366,7 +366,7 @@ if(m==="GET"&&p==="/api/trials/cashfree-status"){
    if(providerStatus!=="CANCELLED")return json({error:"Cashfree has not confirmed CANCELLED status yet. Your RaynHost trial remains unchanged; check again shortly."},409);
    providerCancelled=true;
   }
-  const now=Math.floor(Date.now()/1000),priorStatus=enrollment.status,trialHadStarted=enrollment.trial_starts_at!==null,auditId=crypto.randomUUID();
+  const priorStatus=enrollment.status,trialHadStarted=enrollment.trial_starts_at!==null,auditId=crypto.randomUUID();
   const results=await env.DB.batch([
    env.DB.prepare("UPDATE trial_enrollments SET status='cancelled',cancelled_at=?,authorization_expires_at=NULL,provider_session_ref=NULL,provider_session_expires_at=NULL,updated_at=? WHERE id=? AND customer_id=? AND status=? AND provider_subscription_ref IS ?").bind(now,now,enrollment.id,customer.id,priorStatus,providerRef||null),
    env.DB.prepare("UPDATE trial_offer_slots SET claimed_by_customer_id=NULL,claimed_at=NULL WHERE slot_number=? AND claimed_by_customer_id=? AND EXISTS (SELECT 1 FROM trial_enrollments WHERE id=? AND customer_id=? AND status='cancelled' AND cancelled_at=?)").bind(enrollment.slot_number,customer.id,enrollment.id,customer.id,now),
