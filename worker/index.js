@@ -263,8 +263,11 @@ if(m==="POST"&&p==="/api/profile/name"){
  const customer=await me(req,env);
  if(!customer)return json({error:"Please sign in to update your profile."},401,getCookie(req)?{"set-cookie":clearCookie()}:{});
  let d;try{d=await readBody(req)}catch{return json({error:"Invalid request"},400)}
- const name=String(d.name||"").normalize("NFC").trim().replace(/\s+/g," ");
- if(name.length<3||name.length>100||!/^[\p{L}][\p{L}\p{M}.'-]*(?:\s+[\p{L}][\p{L}\p{M}.'-]*)+$/u.test(name)||name.includes("@")||/\b(?:https?:|www\.)/i.test(name))return json({error:"Enter both your real first and last name using letters, spaces, apostrophes, periods, or hyphens. Email addresses and usernames are not accepted."},400);
+ const cleanNamePart=value=>String(value||"").normalize("NFC").trim().replace(/\s+/g," ");
+ const firstName=cleanNamePart(d.first_name),lastName=cleanNamePart(d.last_name);
+ const validNamePart=value=>value.length>=1&&value.length<=50&&/^[\p{L}][\p{L}\p{M}.'-]*(?:\s+[\p{L}][\p{L}\p{M}.'-]*)*$/u.test(value)&&!value.includes("@")&&!/\b(?:https?:|www\.)/i.test(value);
+ const name=firstName+" "+lastName;
+ if(!validNamePart(firstName)||!validNamePart(lastName)||name.length>100)return json({error:"Enter a valid first name and last name using letters, spaces, apostrophes, periods, or hyphens. Email addresses and usernames are not accepted."},400);
  const now=Math.floor(Date.now()/1000);
  if(!await enforceCustomerRateLimit(env,"register",[{type:"profile_name",value:customer.id,windowSeconds:3600,maxAttempts:5}],now))return json({error:"Too many profile updates. Please try again later."},429);
  const updated=await env.DB.prepare("UPDATE customers SET full_name=?,updated_at=? WHERE id=? AND status='active' AND email_verified_at IS NOT NULL RETURNING full_name").bind(name,now,customer.id).first();
