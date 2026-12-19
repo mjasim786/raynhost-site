@@ -88,7 +88,7 @@ document.querySelector("#trial-cancel-button")?.addEventListener("click",async()
  if(!confirm(active?"Cancel your 14-day trial now and request cancellation of its Cashfree subscription? This ends the trial immediately.":"Cancel your pending launch-trial reservation and its Cashfree subscription, if one exists?"))return;
  button.disabled=true;button.textContent="Cancelling…";status.textContent="Verifying cancellation with RaynHost and Cashfree…";
  try{const result=await post("trials/cancel",{});status.textContent=result.message||"Your trial reservation was cancelled.";await loadTrialStatus()}
- catch(error){status.textContent=error.message;button.disabled=false;await loadTrialStatus()}
+ catch(error){status.textContent=error.message;button.disabled=false;button.textContent=active?"Cancel trial and stop subscription":"Cancel reservation"}
 });
 document.querySelector("#trial-contact-form")?.addEventListener("submit",async event=>{
  event.preventDefault();const form=event.currentTarget,button=form.querySelector("#trial-contact-submit"),status=document.querySelector("#trial-contact-status");
