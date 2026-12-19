@@ -131,7 +131,7 @@ async function handleCashfreeWebhook(req,env){
  const eventTime=String(event.event_time||"").slice(0,64)||null;
  const eventKey=await hash(timestamp+"\\n"+raw);
  const now=Math.floor(Date.now()/1000);
- const summary=JSON.stringify({subscription_id:subscriptionId||null,authorization_status:authorizationStatus||null,payment_status:paymentStatus||null,payment_type:paymentType||null,provider_payment_id:providerPaymentId||null,payment_amount:Number.isFinite(paymentAmount)?paymentAmount:null,payment_currency:paymentCurrency||null});
+ const summary=JSON.stringify({subscription_id:subscriptionId||null,authorization_status:authorizationStatus||null,payment_status:paymentStatus||null,payment_type:paymentType||null,provider_payment_id:providerPaymentId||null,payment_amount:Number.isFinite(paymentAmount)?paymentAmount:null,payment_currency:paymentCurrencyFromEvent||null});
  const inserted=await env.DB.prepare("INSERT OR IGNORE INTO payment_webhook_events(id,provider,provider_event_id,event_type,signature_verified,processing_status,payload_summary,received_at) VALUES(?,'cashfree',?,?,1,'received',?,?)").bind(crypto.randomUUID(),eventKey,eventType||"UNKNOWN",summary,now).run();
  if(Number(inserted.meta?.changes||0)!==1){
   const prior=await env.DB.prepare("SELECT processing_status FROM payment_webhook_events WHERE provider='cashfree' AND provider_event_id=?").bind(eventKey).first();
