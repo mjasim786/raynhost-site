@@ -148,7 +148,10 @@ async function loadDashboard(){
   const meData=await api("me");customer=meData.customer;
   document.querySelector("#welcome").textContent="Welcome, "+customer.name;
   document.querySelector("#email").textContent=customer.email;
-  const profileName=document.querySelector("#profile-name");if(profileName)profileName.value=customer.name||"";
+  const nameParts=String(customer.name||"").trim().split(/\s+/).filter(Boolean);
+  const firstName=document.querySelector("#profile-first-name"),lastName=document.querySelector("#profile-last-name");
+  if(firstName)firstName.value=nameParts.shift()||"";
+  if(lastName)lastName.value=nameParts.join(" ");
   setProfileAvatar(customer.avatar||null);
  }catch(error){
   if(error.message.toLowerCase().includes("sign in")||error.message==="Not signed in"){location.href="/login.html";return}
@@ -252,12 +255,14 @@ orderForm?.addEventListener("submit",async event=>{event.preventDefault();const 
 const profileForm=document.querySelector("#profile-form");
 profileForm?.addEventListener("submit",async event=>{
  event.preventDefault();
- const button=profileForm.querySelector("#save-profile"),status=document.querySelector("#profile-status"),input=profileForm.querySelector("#profile-name");
+ const button=profileForm.querySelector("#save-profile"),status=document.querySelector("#profile-status");
+ const firstInput=profileForm.querySelector("#profile-first-name"),lastInput=profileForm.querySelector("#profile-last-name");
  if(button.disabled)return;
- button.disabled=true;button.textContent="Saving…";status.textContent="Updating your profile name…";
+ button.disabled=true;button.textContent="Saving…";status.textContent="Updating your profile name…";status.classList.remove("error");
  try{
-  const result=await post("profile/name",{name:input.value});
-  input.value=result.customer.name;
+  const result=await post("profile/name",{first_name:firstInput.value,last_name:lastInput.value});
+  const parts=String(result.customer.name||"").trim().split(/\s+/);
+  firstInput.value=parts.shift()||"";lastInput.value=parts.join(" ");
   const welcome=document.querySelector("#welcome");if(welcome)welcome.textContent="Welcome, "+result.customer.name;
   status.textContent=result.message||"Profile name updated.";
  }catch(error){status.textContent=error.message;status.classList.add("error");}
