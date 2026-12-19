@@ -1111,6 +1111,74 @@ async function adminApi(req,env,p,m){
    const passed=Object.values(checks).every(Boolean);
    return json({message:passed?"Signed PENDING webhook was verified and safely left the reservation unactivated; duplicate delivery was rejected.":"Pending webhook test completed, but one or more checks failed.",enrollment_id:id,slot_number:enrollment.slot_number,checks,webhook_processing_status:recorded?.processing_status||"missing",trial_status:updated?.status||null,trial_starts_at:updated?.trial_starts_at||null,trial_ends_at:updated?.trial_ends_at||null},passed?200:409);
   }
+  if(m==="POST"&&p==="/api/admin/trials/subscription-payment-webhook-test"){
+   if(env.APP_ORIGIN!=="https://raynhost-portal-preview.mjcareer786.workers.dev")return json({error:"Recurring-payment webhook tests are disabled outside the RaynHost preview environment."},404);
+   if(!["owner","admin"].includes(a.role))return json({error:"You do not have permission to run recurring-payment webhook tests."},403);
+   if(!env.CASHFREE_WEBHOOK_SECRET)return json({error:"Preview webhook signing secret is not configured."},503);
+   const now=Math.floor(Date.now()/1000),customerId=crypto.randomUUID(),enrollmentId=crypto.randomUUID(),subscriptionRef="RH-PREVIEW-PAYMENT-TEST-"+crypto.randomUUID();
+   const eventKeys=[],checks={fixture_created:false,success_processed:false,failed_processed:false,cancelled_processed:false,all_signatures_verified:false,all_duplicate_deliveries_blocked:false,currency_fallback_verified:false,subscription_activated:false,fixture_cleaned:false};
+   let failure=null,cleanupFailure=null;
+   try{
+    await env.DB.batch([
+     env.DB.prepare("INSERT INTO customers(id,email,password_hash,full_name,email_verified_at,status,created_at,updated_at) VALUES(?,?,?,'RaynHost Preview Payment Test',?,'active',?,?)").bind(customerId,"preview-payment-test+"+customerId+"@raynhost.invalid","preview-fixture-no-login",now,now,now),
+     env.DB.prepare("INSERT INTO trial_enrollments(id,customer_id,slot_number,plan_id,billing_cycle,amount_minor,currency,provider,provider_subscription_ref,status,consent_version,consent_text_hash,consented_at,trial_starts_at,trial_ends_at,first_charge_at,next_billing_at,created_at,updated_at) VALUES(?,?,25,'starter','monthly',24900,'INR','cashfree',?,'trialing','preview-payment-test',?, ?,?,?, ?,?,?,?)").bind(enrollmentId,customerId,subscriptionRef,"a".repeat(64),now,now-1209600,now,now-1,now,now,now)
+    ]);
+    checks.fixture_created=!!(await env.DB.prepare("SELECT id FROM trial_enrollments WHERE id=? AND provider_subscription_ref=?").bind(enrollmentId,subscriptionRef).first());
+    if(!checks.fixture_created)throw Error("Disposable test enrollment could not be created.");
+    const cases=[
+     {type:"SUBSCRIPTION_PAYMENT_SUCCESS",status:"SUCCESS",ledger:"success",check:"success_processed"},
+     {type:"SUBSCRIPTION_PAYMENT_FAILED",status:"FAILED",ledger:"failed",check:"failed_processed"},
+     {type:"SUBSCRIPTION_PAYMENT_CANCELLED",status:"CANCELLED",ledger:"cancelled",check:"cancelled_processed"}
+    ];
+    let allSigned=true,allDuplicate=true,allCurrency=true,allProcessed=true;
+    for(const item of cases){
+     const paymentId="PREVIEW-PAYMENT-"+crypto.randomUUID(),timestamp=String(now);
+     const event={type:item.type,event_time:new Date(now*1000).toISOString(),data:{subscription_id:subscriptionRef,cf_payment_id:paymentId,payment_id:"merchant-"+paymentId,payment_type:"CHARGE",payment_status:item.status,payment_amount:249}};
+     // Intentionally omit payment_currency to exercise the server-side enrollment currency fallback.
+     const raw=JSON.stringify(event);
+     const key=await crypto.subtle.importKey("raw",enc.encode(env.CASHFREE_WEBHOOK_SECRET),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
+     const signed=await crypto.subtle.sign("HMAC",key,enc.encode(timestamp+raw));
+     const signature=btoa(String.fromCharCode(...new Uint8Array(signed)));
+     const makeRequest=()=>new Request("https://raynhost-portal-preview.mjcareer786.workers.dev/api/webhooks/cashfree",{method:"POST",headers:{"content-type":"application/json","x-webhook-timestamp":timestamp,"x-webhook-signature":signature},body:raw});
+     const first=await handleCashfreeWebhook(makeRequest(),env),firstData=await first.json().catch(()=>({}));
+     if(!first.ok)throw Error("The "+item.ledger+" signed webhook was rejected (HTTP "+first.status+").");
+     const duplicate=await handleCashfreeWebhook(makeRequest(),env),duplicateData=await duplicate.json().catch(()=>({}));
+     const eventKey=await hash(timestamp+"\\n"+raw);eventKeys.push(eventKey);
+     const recorded=await env.DB.prepare("SELECT signature_verified,processing_status,payload_summary FROM payment_webhook_events WHERE provider='cashfree' AND provider_event_id=?").bind(eventKey).first();
+     const ledger=await env.DB.prepare("SELECT status,amount_minor,currency,event_type FROM trial_subscription_payments WHERE enrollment_id=? AND provider_payment_id=?").bind(enrollmentId,paymentId).first();
+     const summary=JSON.parse(recorded?.payload_summary||"{}");
+     const ok=firstData.processed===true&&Number(recorded?.signature_verified)===1&&recorded?.processing_status==="processed"&&ledger?.status===item.ledger&&Number(ledger?.amount_minor)===24900&&ledger?.currency==="INR"&&summary.payment_currency===null&&duplicateData.duplicate===true;
+     checks[item.check]=ok;
+     allSigned=allSigned&&Number(recorded?.signature_verified)===1;
+     allDuplicate=allDuplicate&&duplicateData.duplicate===true;
+     allCurrency=allCurrency&&ledger?.currency==="INR"&&Number(ledger?.amount_minor)===24900&&summary.payment_currency===null;
+     allProcessed=allProcessed&&recorded?.processing_status==="processed"&&ledger?.status===item.ledger;
+    }
+    const finalEnrollment=await env.DB.prepare("SELECT status FROM trial_enrollments WHERE id=?").bind(enrollmentId).first();
+    checks.all_signatures_verified=allSigned;
+    checks.all_duplicate_deliveries_blocked=allDuplicate;
+    checks.currency_fallback_verified=allCurrency;
+    checks.subscription_activated=finalEnrollment?.status==="active";
+    checks.payment_ledger_entries=Number((await env.DB.prepare("SELECT COUNT(*) AS n FROM trial_subscription_payments WHERE enrollment_id=?").bind(enrollmentId).first())?.n||0)===3;
+    checks.all_event_types_processed=allProcessed;
+   }catch(error){
+    failure=String(error?.message||"Recurring-payment webhook test failed").slice(0,240);
+   }finally{
+    try{
+     const statements=[
+      env.DB.prepare("DELETE FROM trial_subscription_payments WHERE enrollment_id=?").bind(enrollmentId),
+      env.DB.prepare("DELETE FROM payment_webhook_events WHERE provider='cashfree' AND payload_summary IS NOT NULL AND json_extract(payload_summary,'$.subscription_id')=?").bind(subscriptionRef),
+      env.DB.prepare("DELETE FROM audit_events WHERE target_type='trial_enrollment' AND target_id=? AND event_type LIKE 'cashfree.subscription_payment_%'").bind(enrollmentId),
+      env.DB.prepare("DELETE FROM trial_enrollments WHERE id=? AND customer_id=?").bind(enrollmentId,customerId),
+      env.DB.prepare("DELETE FROM customers WHERE id=? AND email LIKE 'preview-payment-test+%@raynhost.invalid'").bind(customerId)
+     ];
+     await env.DB.batch(statements);
+     checks.fixture_cleaned=!(await env.DB.prepare("SELECT id FROM customers WHERE id=?").bind(customerId).first())&&!(await env.DB.prepare("SELECT id FROM trial_enrollments WHERE id=?").bind(enrollmentId).first());
+    }catch(error){cleanupFailure=String(error?.message||"Test fixture cleanup failed").slice(0,200);}
+   }
+   const passed=!failure&&!cleanupFailure&&Object.entries(checks).filter(([key])=>key!=="fixture_created"&&key!=="fixture_cleaned").every(([,value])=>value===true)&&checks.fixture_created&&checks.fixture_cleaned;
+   return json({message:passed?"All three signed recurring-payment webhook events passed through the real preview handler. Currency fallback and duplicate protection passed; the disposable fixture was removed.":"Recurring-payment webhook test did not fully pass. Review the checks and cleanup result before proceeding.",checks,error:failure,cleanup_error:cleanupFailure,provider_calls:0,mandates_created:0,charges_created:0},passed?200:409);
+  }
   if(m==="GET"&&p==="/api/admin/audit"){if(!["owner","admin"].includes(a.role))return json({error:"You do not have permission to view audit history."},403);const rows=await env.DB.prepare("SELECT e.id,e.actor_type,e.event_type,e.target_type,e.target_id,e.metadata_json,e.created_at,c.email AS actor_customer_email FROM audit_events e LEFT JOIN customers c ON c.id=e.actor_customer_id ORDER BY e.created_at DESC LIMIT 200").all();return json({events:rows.results||[]});}
  if(m==="POST"&&p==="/api/admin/order-status"){
   if(!["owner","admin"].includes(a.role))return json({error:"You do not have permission to update orders."},403);
