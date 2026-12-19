@@ -184,7 +184,7 @@ CREATE INDEX IF NOT EXISTS idx_audit_events_created
 CREATE TABLE IF NOT EXISTS customer_rate_limits (
   id TEXT PRIMARY KEY,
   action TEXT NOT NULL
-    CHECK (action IN ('register', 'login', 'forgot_password', 'reset_password')),
+    CHECK (action IN ('register', 'login', 'forgot_password', 'reset_password', 'verify_email')),
   scope_hash TEXT NOT NULL,
   attempted_at INTEGER NOT NULL
 );
