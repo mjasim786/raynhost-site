@@ -56,7 +56,7 @@
       </select>
       <label class="check-label"><input id="trial-consent" name="consent" type="checkbox" required> I understand that recurring-payment authorization is required before the trial can start. Cashfree requires a positive authorization amount in the API request, but confirms that eNACH authorization itself has a ₹0 customer charge. No automatic post-trial charge is enabled in this preview workflow. Before any paid conversion, RaynHost will disclose the amount, schedule and renewal terms and explain how to cancel. The existing 30-day refund policy applies from the first successful payment.</label>
       <button id="trial-submit" type="submit">Reserve my launch offer place</button>
-      <p class="small">This request temporarily reserves a place for 30 minutes. It does not start your trial or charge you. Secure payment authorization will be added after provider sandbox integration is ready.</p>
+      <p id="trial-guidance" class="small">A launch place is reserved for 30 minutes while payment authorization is completed. No trial starts and no payment is taken until authorization is verified.</p>
       <p id="trial-status" class="small" role="status" aria-live="polite"></p>
     </form>
     <button id="trial-cancel-button" type="button" class="secondary-button" hidden>Cancel reservation</button>
