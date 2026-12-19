@@ -1,0 +1,17 @@
+# Public static assets only. Keep repository internals and backend source private.
+README.md
+wrangler.jsonc
+wrangler.portal*.jsonc
+*.jsonc
+.gitignore
+.assetsignore
+docs/
+db/
+worker/
+.git/
+.github/
+node_modules/
+.wrangler/
+.dev.vars
+.dev.vars.*
+!.dev.vars.example

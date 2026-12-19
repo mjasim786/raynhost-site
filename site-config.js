@@ -13,27 +13,23 @@ window.SITE_CONFIG = {
     salesEmail: "sales@raynhost.com",
     billingEmail: "billing@raynhost.com",
     regionNote: "raynhost.com • Managed Cloud & WordPress Hosting",
-    onboardingWindow: "24–48 hours",
+    onboardingWindow: "after team confirmation",
     copyrightYear: new Date().getFullYear()
   },
 
-  currency: {
-    symbol: "$",
-    code: "USD",
-    annualDiscountMonthsFree: 2,
-    annualBadgeText: "Save 2 months free"
-  },
-
-  /**
-   * Order capture mode:
-   * - "mailto": Opens an email draft + shows a copyable pre-order summary ($0 setup, works immediately)
-   * - "form_endpoint": POSTs JSON to a free form backend (e.g., Web3Forms or Formspree)
-   * - "payment_link": Redirects the customer to your Stripe / PayPal / Razorpay checkout link per plan
-   */
-  orderHandler: {
-    mode: "mailto",
-    formEndpoint: ""
-  },
+  currency: { annualDiscountMonthsFree: 2, annualBadgeText: "Save 2 months free", defaultCode: "USD" },
+  currencies: [
+    { code: "INR", label: "INR — Indian Rupee", prices: { starter: 249, business: 499, managed: 999 } },
+    { code: "USD", label: "USD — US Dollar", prices: { starter: 7, business: 15, managed: 29 } },
+    { code: "EUR", label: "EUR — Euro", prices: { starter: 7.50, business: 14.99, managed: 27.99 } },
+    { code: "GBP", label: "GBP — British Pound", prices: { starter: 6.50, business: 12.99, managed: 27.99 } },
+    { code: "AUD", label: "AUD — Australian Dollar", prices: { starter: 10, business: 22, managed: 42 } },
+    { code: "CAD", label: "CAD — Canadian Dollar", prices: { starter: 10, business: 21, managed: 40 } },
+    { code: "SGD", label: "SGD — Singapore Dollar", prices: { starter: 10, business: 20, managed: 39 } },
+    { code: "JPY", label: "JPY — Japanese Yen", prices: { starter: 1100, business: 2200, managed: 4400 } },
+    { code: "CHF", label: "CHF — Swiss Franc", prices: { starter: 7, business: 14, managed: 27 } },
+    { code: "NZD", label: "NZD — New Zealand Dollar", prices: { starter: 12, business: 24, managed: 47 } }
+  ],
 
   plans: [
     {
@@ -41,11 +37,11 @@ window.SITE_CONFIG = {
       name: "Starter Local",
       badge: "",
       description: "Ideal for a single local business brochure site, portfolio, or landing page.",
-      monthlyPrice: 9,
+      monthlyPrice: 7,
       paymentLinkMonthly: "",
       paymentLinkAnnual: "",
       featured: false,
-      ctaLabel: "Reserve Starter",
+      ctaLabel: "Start Free Trial",
       specs: [
         "1 WordPress website",
         "10 GB NVMe SSD storage",
@@ -61,11 +57,11 @@ window.SITE_CONFIG = {
       name: "Business WordPress",
       badge: "Most Popular",
       description: "Built for growing local businesses with booking forms, blogs, or WooCommerce catalogs.",
-      monthlyPrice: 19,
+      monthlyPrice: 15,
       paymentLinkMonthly: "",
       paymentLinkAnnual: "",
       featured: true,
-      ctaLabel: "Reserve Business",
+      ctaLabel: "Start Free Trial",
       specs: [
         "Up to 3 WordPress websites",
         "25 GB NVMe SSD storage",
@@ -81,11 +77,11 @@ window.SITE_CONFIG = {
       name: "Managed Care + Hosting",
       badge: "Hands-Off",
       description: "Hosting plus monthly WordPress core/plugin updates and uptime checks done for you.",
-      monthlyPrice: 39,
+      monthlyPrice: 29,
       paymentLinkMonthly: "",
       paymentLinkAnnual: "",
       featured: false,
-      ctaLabel: "Reserve Managed Care",
+      ctaLabel: "Start Free Trial",
       specs: [
         "Up to 5 WordPress websites",
         "50 GB NVMe SSD storage",
@@ -100,14 +96,19 @@ window.SITE_CONFIG = {
 
   faqs: [
     {
+      question: "Who can claim the 14-day free hosting offer?",
+      answer:
+        "The offer is limited to the first 25 eligible customers and applies only to Starter Local. You may choose monthly or annual billing at the price shown in your selected currency. A valid recurring-payment authorization is required before trial activation. No hosting charge is collected during the 14-day trial. Automatic post-trial charging is not enabled in the current preview workflow. Before any paid conversion, RaynHost will explain the amount, payment date, renewal terms and required authorization, and provide cancellation instructions."
+    },
+    {
       question: "Why don't you include email accounts on the hosting server?",
       answer:
         "Shared hosting email servers frequently suffer from spam blacklists caused by neighboring accounts. By keeping your website strictly on fast web-only servers and connecting dedicated email (like Zoho Mail, Google Workspace, or Microsoft 365), your business invoices and customer replies actually land in the inbox—and your website stays faster."
     },
     {
-      question: "How long does setup take after I reserve a plan?",
+      question: "What happens after I create my account?",
       answer:
-        "Every new account is personally provisioned and verified within 24–48 hours. If you need us to migrate an existing WordPress site, we handle the copy and DNS cutover during low-traffic hours so your business experiences zero downtime."
+        "After account verification, complete the Starter offer enrollment and payment authorization. Trial activation is confirmed after payment authorization and eligibility checks. Our team will guide you through getting your WordPress site online."
     },
     {
       question: "Are there surprise renewal price hikes after year one?",
@@ -127,7 +128,7 @@ window.SITE_CONFIG = {
     {
       question: "What is your refund policy?",
       answer:
-        "All hosting plans come with a straightforward 30-day money-back guarantee on hosting fees. If you're not satisfied in your first 30 days, email us and we'll refund your hosting payment."
+        "The 30-day money-back guarantee remains available on the first paid hosting purchase. For a trial customer, the 30-day period begins on the date the first post-trial payment is successfully collected. The free 14-day trial itself is not a paid period. Contact support to request a refund within the guarantee period; exclusions in the Terms of Service apply."
     }
   ]
 };

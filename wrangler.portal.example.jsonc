@@ -1,0 +1,25 @@
+{
+  // Isolated preview only. Keep the live site's wrangler.jsonc unchanged.
+  "name": "raynhost-portal-preview",
+  "main": "worker/index.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "triggers": {
+    "crons": ["0 * * * *"]
+  },
+  "assets": {
+    "directory": "./",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*", "/portal*", "/admin-dashboard*"],
+    "not_found_handling": "none"
+  },
+  "d1_databases": [{
+    "binding": "DB",
+    "database_name": "raynhost-portal-dev",
+    "database_id": "d8df75d2-a4ed-4ced-8427-9041d56f489f"
+  }],
+  "vars": {
+    "APP_ORIGIN": "https://raynhost-portal-preview.mjcareer786.workers.dev",
+    "MAIL_FROM": "RaynHost <no-reply@notify.raynhost.com>"
+  }
+}

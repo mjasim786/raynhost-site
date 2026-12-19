@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <title>Create your account | RaynHost</title>
+  <link rel="stylesheet" href="/portal.css">
+</head>
+<body>
+  <main class="panel auth-panel">
+    <a class="brand" href="/">Rayn<span>Host</span></a>
+    <div class="auth-offer"><span>FIRST 25 CLIENTS · 14 DAYS FREE</span><p>Starter Local only. Choose monthly ($9/month) or annual ($90/year). A payment method and recurring-payment authorization are required before activation. No charge during the 14-day trial; the selected plan price is charged automatically after the trial unless you cancel beforehand. Offer eligibility is subject to availability.</p></div>
+    <h1>Create your account</h1>
+    <p>Register for your RaynHost customer account to get started.</p>
+    <form data-action="register">
+      <label>First name<input name="first_name" autocomplete="given-name" required minlength="1" maxlength="50" pattern="[\p{L}][\p{L}\p{M}.' -]*" title="Enter your real first name." /></label>
+      <label>Last name<input name="last_name" autocomplete="family-name" required minlength="1" maxlength="50" pattern="[\p{L}][\p{L}\p{M}.' -]*" title="Enter your real last name." /></label>
+      <label>Email address<input name="email" type="email" autocomplete="email" required></label>
+      <label>Password<input name="password" type="password" autocomplete="new-password" required minlength="12" maxlength="128"></label>
+      <p class="small">Use at least 12 characters. We will email you a verification link.</p>
+      <button>Create account</button>
+    </form>
+    <div id="message" class="msg" role="status" aria-live="polite"></div>
+    <nav class="links"><a href="/login.html">Already registered? Sign in</a><a href="/">Back to RaynHost</a></nav>
+  </main>
+  <script src="/portal.js" defer></script>
+</body>
+</html>

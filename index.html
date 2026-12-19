@@ -24,10 +24,11 @@
         <a href="#faq">FAQ</a>
         <a href="articles.html">Guides</a>
         <a href="support-scope.html">Support Scope</a>
+        <a href="/login.html" class="nav-signin">Sign In</a>
+        <a href="/register.html" class="btn btn-primary nav-register">Create Account</a>
       </nav>
 
       <div class="nav-actions">
-        <button type="button" class="btn btn-primary" data-open-order="business">Reserve Hosting</button>
         <button type="button" class="mobile-menu-btn" id="mobileMenuBtn" aria-expanded="false" aria-controls="primaryNav" aria-label="Toggle navigation menu">
           ☰
         </button>
@@ -36,6 +37,21 @@
   </header>
 
   <main>
+    <section class="trial-announcement" aria-labelledby="trialAnnouncementTitle">
+      <div class="container">
+        <div class="trial-announcement-card">
+          <span class="trial-eyebrow">FIRST 25 CLIENTS · <strong>100% FREE</strong></span>
+          <h2 id="trialAnnouncementTitle">14 Days of <span class="trial-free-highlight">FREE</span> Starter WordPress Hosting</h2>
+          <p>Exclusive to the first 25 clients on our Starter Local plan. Choose monthly or annual billing; add a payment method and authorize the selected recurring price before your trial starts. You will not be charged during the 14-day trial.</p>
+          <div class="trial-announcement-actions">
+            <a href="/register.html" class="btn btn-primary btn-lg">Start Your Free 14-Day Trial</a>
+            <span id="trialOfferPriceNote">Cancel before day 15 to avoid the first charge. Monthly and annual prices are shown in your selected currency.</span>
+          </div>
+          <p class="trial-activation-note">Limited to one trial per customer. Automatic renewal begins after the trial at the billing cycle and price you authorize. The 30-day money-back guarantee on the first paid hosting purchase remains in effect.</p>
+        </div>
+      </div>
+    </section>
+
     <!-- Hero -->
     <section class="hero">
       <div class="container hero-inner">
@@ -81,8 +97,8 @@
         </p>
 
         <div class="hero-cta-group">
-          <a href="#pricing" class="btn btn-primary btn-lg">See Simple Plans</a>
-          <button type="button" class="btn btn-secondary btn-lg" data-open-order="business">Reserve Your Spot</button>
+          <a href="/register.html" class="btn btn-primary btn-lg">Create Your Free Account</a>
+          <a href="/login.html" class="btn btn-secondary btn-lg">Sign In</a>
         </div>
 
         <div class="trust-row">
@@ -164,9 +180,9 @@
           </div>
 
           <div class="clarity-box">
-            <strong>Good to know before ordering</strong>
+            <strong>Good to know before starting your trial</strong>
             <p>
-              Every new reservation is personally provisioned within <span data-onboarding-window>24–48 hours</span>. If you have an existing site on GoDaddy, Bluehost, or Hostinger, we handle the migration for you so nothing breaks.
+              Trial hosting is activated after a quick review by our team. If you have an existing site on GoDaddy, Bluehost, or Hostinger, ask us about migration during onboarding.
             </p>
             <div class="emblem-callout">
               <img src="brand-icon.svg" alt="RaynHost Emblem">
@@ -184,6 +200,8 @@
           <h2>Simple, Transparent Shared Plans</h2>
           <p>Start small and upgrade anytime as your local traffic grows. Annual plans include 2 months free.</p>
         </div>
+
+        <div class="currency-select-wrap"><label for="currencySelector">Display currency</label><select id="currencySelector" aria-label="Choose display currency"></select><span class="currency-note">Fixed regional prices; not live exchange-rate conversions.</span></div>
 
         <div class="billing-toggle-wrap">
           <div class="billing-toggle" role="group" aria-label="Billing cycle">
@@ -203,20 +221,20 @@
     <section class="section section-alt" id="onboarding">
       <div class="container">
         <div class="section-header">
-          <h2>From Reservation to Live Website in 3 Steps</h2>
+          <h2>From Free Trial to a Live Website in 3 Steps</h2>
           <p>No complicated server setup required on your end.</p>
         </div>
 
         <div class="grid-3">
           <article class="card">
             <div class="step-num">1</div>
-            <h3>Reserve Your Plan</h3>
-            <p>Pick Starter, Business, or Managed Care and share your domain name (or let us know if you need help registering one).</p>
+            <h3>Create Your Account</h3>
+            <p>Choose Starter Local, select monthly or annual billing, and authorize your payment method for the first-25-client offer.</p>
           </article>
 
           <article class="card">
             <div class="step-num">2</div>
-            <h3>24–48h Setup &amp; Migration</h3>
+            <h3>Trial Setup &amp; Migration</h3>
             <p>We provision your isolated WordPress environment, install free SSL, set up off-site backups, and migrate your existing site if needed.</p>
           </article>
 
@@ -363,78 +381,6 @@
       </div>
     </div>
   </footer>
-
-  <!-- Reservation / Pre-Order Modal -->
-  <div class="modal-backdrop" id="orderModal" hidden>
-    <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="orderModalTitle">
-      <div class="modal-header">
-        <div>
-          <h3 id="orderModalTitle">Reserve Your Hosting Plan</h3>
-          <p>Accounts are provisioned within <span data-onboarding-window>24–48 hours</span>.</p>
-        </div>
-        <button type="button" class="modal-close" id="closeOrderModal" aria-label="Close reservation dialog">&times;</button>
-      </div>
-
-      <form id="orderForm" class="form-grid">
-        <div class="form-field">
-          <label for="orderPlan">Selected Plan</label>
-          <select id="orderPlan" name="plan" required></select>
-        </div>
-
-        <div class="form-field">
-          <label for="orderBilling">Billing Cycle</label>
-          <select id="orderBilling" name="billing" required>
-            <option value="annual">Annual (2 months free)</option>
-            <option value="monthly">Monthly</option>
-          </select>
-        </div>
-
-        <div class="form-field">
-          <label for="customerName">Your Full Name</label>
-          <input type="text" id="customerName" name="name" placeholder="Jane Doe" required>
-        </div>
-
-        <div class="form-field">
-          <label for="customerEmail">Business Email</label>
-          <input type="email" id="customerEmail" name="email" placeholder="jane@localbusiness.com" required>
-        </div>
-
-        <div class="form-field">
-          <label for="customerDomain">Website Domain (optional)</label>
-          <input type="text" id="customerDomain" name="domain" placeholder="mybusiness.com (or leave blank if new)">
-        </div>
-
-        <div class="form-field">
-          <label for="needsMigration">Do you have an existing WordPress site to migrate?</label>
-          <select id="needsMigration" name="migration">
-            <option value="no">No — starting a fresh WordPress site</option>
-            <option value="yes">Yes — please migrate my existing site</option>
-          </select>
-        </div>
-
-        <div class="form-field">
-          <label for="orderNotes">Anything else we should know? (optional)</label>
-          <textarea id="orderNotes" name="notes" rows="2" placeholder="Current host, email provider (e.g., Google Workspace / Zoho), or timeline"></textarea>
-        </div>
-
-        <div class="form-notice">
-          <strong>Web-Only Note:</strong> Hosting covers your WordPress website only. We do not host email mailboxes on the web server, and we will gladly help point your DNS to Zoho Mail, Google Workspace, or Microsoft 365.
-        </div>
-
-        <button type="submit" class="btn btn-primary btn-full" id="submitOrderBtn">Continue Reservation</button>
-
-        <div class="order-result" id="orderResult" hidden>
-          <strong id="orderResultTitle">Reservation ready to send</strong>
-          <p id="orderResultMsg"></p>
-          <pre class="order-summary-pre" id="orderSummaryText"></pre>
-          <div class="result-actions">
-            <button type="button" class="btn btn-secondary" id="copyOrderBtn">Copy Summary</button>
-            <a class="btn btn-primary" id="mailtoFallbackLink" href="#">Open Email App</a>
-          </div>
-        </div>
-      </form>
-    </div>
-  </div>
 
   <script src="site-config.js"></script>
   <script src="app.js"></script>
