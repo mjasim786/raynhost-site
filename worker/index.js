@@ -331,8 +331,19 @@ if(m==="GET"&&p==="/api/trials/cashfree-status"){
  if(m==="POST"&&p==="/api/trials/cancel"){
   if(env.APP_ORIGIN!=="https://raynhost-portal-preview.mjcareer786.workers.dev")return json({error:"Trial cancellation is available only in the RaynHost preview environment."},404);
   const customer=await me(req,env);if(!customer)return json({error:"Please sign in to cancel your trial."},401,getCookie(req)?{"set-cookie":clearCookie()}:{});
-  const enrollment=await env.DB.prepare("SELECT id,slot_number,status,trial_starts_at,provider,provider_subscription_ref FROM trial_enrollments WHERE customer_id=? ORDER BY created_at DESC LIMIT 1").bind(customer.id).first();
+  const enrollment=await env.DB.prepare("SELECT id,slot_number,status,trial_starts_at,authorization_expires_at,provider,provider_subscription_ref FROM trial_enrollments WHERE customer_id=? ORDER BY created_at DESC LIMIT 1").bind(customer.id).first();
   if(!enrollment||!["pending_authorization","trialing"].includes(enrollment.status))return json({error:"There is no cancellable trial reservation or active trial on this account."},409);
+  const now=Math.floor(Date.now()/1000);
+  if(enrollment.status==="pending_authorization"&&enrollment.trial_starts_at===null&&Number(enrollment.authorization_expires_at)<=now){
+   const eventId="trial-auth-link-expired-"+enrollment.id;
+   const results=await env.DB.batch([
+    env.DB.prepare("UPDATE trial_enrollments SET status='expired',authorization_expires_at=NULL,provider_session_ref=NULL,provider_session_expires_at=NULL,updated_at=? WHERE id=? AND customer_id=? AND status='pending_authorization' AND trial_starts_at IS NULL AND authorization_expires_at IS NOT NULL AND authorization_expires_at<=?").bind(now,enrollment.id,customer.id,now),
+    env.DB.prepare("UPDATE trial_offer_slots SET claimed_by_customer_id=NULL,claimed_at=NULL WHERE slot_number=? AND claimed_by_customer_id=? AND EXISTS (SELECT 1 FROM trial_enrollments WHERE id=? AND customer_id=? AND status='expired' AND trial_starts_at IS NULL)").bind(enrollment.slot_number,customer.id,enrollment.id,customer.id),
+    env.DB.prepare("INSERT OR IGNORE INTO audit_events(id,actor_customer_id,actor_type,event_type,target_type,target_id,metadata_json,created_at) SELECT ?,? ,'system','trial.authorization_link_expired','trial_enrollment',?,?,? WHERE EXISTS (SELECT 1 FROM trial_enrollments WHERE id=? AND customer_id=? AND status='expired' AND trial_starts_at IS NULL)").bind(eventId,customer.id,enrollment.id,JSON.stringify({provider:enrollment.provider,provider_subscription_ref:enrollment.provider_subscription_ref,reason:"authorization_window_elapsed",trial_started:false,payment_taken:false}),now,enrollment.id,customer.id)
+   ]);
+   if(Number(results?.[0]?.meta?.changes||0)===1)return json({cancelled:true,expired:true,provider_cancelled:false,trial_had_started:false,message:"Your Cashfree authorization link expired before the trial started. The reservation is now closed and its launch slot has been released. No trial or payment was started."});
+   return json({error:"The reservation changed while it was being closed. Refresh the page to check its current status."},409);
+  }
   const providerRef=String(enrollment.provider_subscription_ref||"");let providerCancelled=false;
   if(providerRef){
    if(enrollment.provider!=="cashfree")return json({error:"This payment provider cancellation flow is not configured. Your trial remains unchanged."},409);
@@ -1109,6 +1120,29 @@ async function expireCompletedTrials(env){
  return {checked:rows.length,expired};
 }
 
+async function expirePendingTrialAuthorizations(env){
+ if(!env.DB)throw Error("Pending trial authorization expiry database binding unavailable");
+ const now=Math.floor(Date.now()/1000);
+ const due=await env.DB.prepare("SELECT id,customer_id,slot_number,provider,provider_subscription_ref,authorization_expires_at FROM trial_enrollments WHERE status='pending_authorization' AND trial_starts_at IS NULL AND authorization_expires_at IS NOT NULL AND authorization_expires_at<=? ORDER BY authorization_expires_at ASC LIMIT 50").bind(now).all();
+ const rows=due.results||[];
+ if(!rows.length)return {checked:0,expired:0};
+ const statements=[];
+ for(const row of rows){
+  const eventId="trial-auth-link-expired-"+row.id;
+  const metadata=JSON.stringify({provider:row.provider,provider_subscription_ref:row.provider_subscription_ref,reason:"authorization_window_elapsed",trial_started:false,payment_taken:false,automatic:true});
+  statements.push(
+   env.DB.prepare("UPDATE trial_enrollments SET status='expired',authorization_expires_at=NULL,provider_session_ref=NULL,provider_session_expires_at=NULL,updated_at=? WHERE id=? AND status='pending_authorization' AND trial_starts_at IS NULL AND authorization_expires_at IS NOT NULL AND authorization_expires_at<=?").bind(now,row.id,now),
+   env.DB.prepare("UPDATE trial_offer_slots SET claimed_by_customer_id=NULL,claimed_at=NULL WHERE slot_number=? AND claimed_by_customer_id=? AND EXISTS (SELECT 1 FROM trial_enrollments WHERE id=? AND customer_id=? AND status='expired' AND trial_starts_at IS NULL)").bind(row.slot_number,row.customer_id,row.id,row.customer_id),
+   env.DB.prepare("INSERT OR IGNORE INTO audit_events(id,actor_customer_id,actor_type,event_type,target_type,target_id,metadata_json,created_at) SELECT ?,NULL,'system','trial.authorization_link_expired','trial_enrollment',?,?,? WHERE EXISTS (SELECT 1 FROM trial_enrollments WHERE id=? AND status='expired' AND trial_starts_at IS NULL)").bind(eventId,row.id,metadata,now,row.id)
+  );
+ }
+ const results=await env.DB.batch(statements);
+ let expired=0;
+ for(let i=0;i<rows.length;i++)expired+=Number(results[i*3]?.meta?.changes||0);
+ console.log("RaynHost pending authorization expiry completed",{checked:rows.length,expired,remaining_batch_limit:50});
+ return {checked:rows.length,expired};
+}
+
 async function sendTrialPreDebitNotices(env){
  if(!env.DB)throw Error("Trial notice database binding unavailable");
  const now=Math.floor(Date.now()/1000);
@@ -1146,6 +1180,6 @@ async function sendTrialPreDebitNotices(env){
  return {checked:rows.length,sent,failed,skipped};
 }
 
-export default{async scheduled(controller,env,ctx){ctx.waitUntil(Promise.allSettled([expireCompletedTrials(env),sendTrialPreDebitNotices(env)]).then(results=>{for(let i=0;i<results.length;i++)if(results[i].status==="rejected")console.error("RaynHost scheduled task failed",{task:i===0?"trial_expiry":"trial_predebit_notice",errorName:results[i].reason?.name||"Error"});}));},async fetch(req,env){const u=new URL(req.url);let r;if(u.pathname.startsWith("/api/")){try{r=await api(req,env)}catch(error){console.error("RaynHost API failure",{path:u.pathname,method:req.method,errorName:error?.name||"Error",errorMessage:String(error?.message||"Unknown database error").slice(0,300)});r=json({error:"Unexpected server error"},500)}}else if(["/admin-dashboard","/admin-dashboard.html"].includes(u.pathname)){try{if(!env.DB)r=new Response("Administrator service temporarily unavailable.",{status:503,headers:{"cache-control":"no-store"}});else{const admin=await authorizeAdminDashboard(req,env);r=admin?(env.ASSETS?await env.ASSETS.fetch(req):new Response("RaynHost portal preview")):new Response(null,{status:302,headers:{location:"/admin.html","cache-control":"no-store"}});}}catch(error){console.error("RaynHost admin dashboard authorization failed",{path:u.pathname,errorName:error?.name||"Error"});r=new Response("Administrator service temporarily unavailable.",{status:503,headers:{"cache-control":"no-store"}});}}else if(env.ASSETS)r=await env.ASSETS.fetch(req);else r=new Response("RaynHost portal preview");const h=new Headers(r.headers);if(["/portal.html","/portal","/admin-dashboard.html","/admin-dashboard"].includes(u.pathname))h.set("cache-control","no-store");h.set("x-content-type-options","nosniff");h.set("referrer-policy","strict-origin-when-cross-origin");h.set("x-frame-options","DENY");h.set("permissions-policy","camera=(), microphone=(), geolocation=()");
+export default{async scheduled(controller,env,ctx){ctx.waitUntil(Promise.allSettled([expireCompletedTrials(env),expirePendingTrialAuthorizations(env),sendTrialPreDebitNotices(env)]).then(results=>{for(let i=0;i<results.length;i++)if(results[i].status==="rejected")console.error("RaynHost scheduled task failed",{task:["trial_expiry","pending_authorization_expiry","trial_predebit_notice"][i]||"unknown",errorName:results[i].reason?.name||"Error"});}));},async fetch(req,env){const u=new URL(req.url);let r;if(u.pathname.startsWith("/api/")){try{r=await api(req,env)}catch(error){console.error("RaynHost API failure",{path:u.pathname,method:req.method,errorName:error?.name||"Error",errorMessage:String(error?.message||"Unknown database error").slice(0,300)});r=json({error:"Unexpected server error"},500)}}else if(["/admin-dashboard","/admin-dashboard.html"].includes(u.pathname)){try{if(!env.DB)r=new Response("Administrator service temporarily unavailable.",{status:503,headers:{"cache-control":"no-store"}});else{const admin=await authorizeAdminDashboard(req,env);r=admin?(env.ASSETS?await env.ASSETS.fetch(req):new Response("RaynHost portal preview")):new Response(null,{status:302,headers:{location:"/admin.html","cache-control":"no-store"}});}}catch(error){console.error("RaynHost admin dashboard authorization failed",{path:u.pathname,errorName:error?.name||"Error"});r=new Response("Administrator service temporarily unavailable.",{status:503,headers:{"cache-control":"no-store"}});}}else if(env.ASSETS)r=await env.ASSETS.fetch(req);else r=new Response("RaynHost portal preview");const h=new Headers(r.headers);if(["/portal.html","/portal","/admin-dashboard.html","/admin-dashboard"].includes(u.pathname))h.set("cache-control","no-store");h.set("x-content-type-options","nosniff");h.set("referrer-policy","strict-origin-when-cross-origin");h.set("x-frame-options","DENY");h.set("permissions-policy","camera=(), microphone=(), geolocation=()");
 h.set("content-security-policy","default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/ https://sdk.cashfree.com; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://api.cashfree.com; frame-src https://sdk.cashfree.com https://api.cashfree.com https://sandbox.cashfree.com https://payments.cashfree.com https://payments-test.cashfree.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self' https://sandbox.cashfree.com https://payments-test.cashfree.com");
 h.set("strict-transport-security","max-age=31536000; includeSubDomains");return new Response(r.body,{status:r.status,statusText:r.statusText,headers:h});}};
