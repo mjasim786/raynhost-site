@@ -974,7 +974,12 @@ async function adminApi(req,env,p,m){
   if(Number(results?.[0]?.meta?.changes||0)!==1)return json({error:"Customer account status could not be updated."},409);
   return json({message:"Customer account status updated. All existing customer sessions have been revoked.",status,sessions_revoked:true});
  }
- if(m==="GET"&&p==="/api/admin/trials"){
+ if(m==="GET"&&p==="/api/admin/subscription-payments"){
+   if(!["owner","admin"].includes(a.role))return json({error:"You do not have permission to view subscription payment history."},403);
+   const rows=await env.DB.prepare("SELECT p.id,p.event_type,p.status,p.amount_minor,p.currency,p.provider_payment_id,p.merchant_payment_id,p.schedule_date,p.event_time,p.retry_attempts,p.failure_reason,p.received_at,t.id AS enrollment_id,t.plan_id,t.billing_cycle,t.status AS subscription_status,t.provider_subscription_ref,c.full_name AS customer_name,c.email AS customer_email FROM trial_subscription_payments p JOIN trial_enrollments t ON t.id=p.enrollment_id JOIN customers c ON c.id=t.customer_id ORDER BY p.received_at DESC,p.created_at DESC LIMIT 200").all();
+   return json({payments:rows.results||[],limit:200});
+  }
+  if(m==="GET"&&p==="/api/admin/trials"){
    if(!["owner","admin"].includes(a.role))return json({error:"You do not have permission to view trial enrollments."},403);
    const rows=await env.DB.prepare("SELECT s.slot_number,s.claimed_at,s.claimed_by_customer_id,c.full_name AS customer_name,c.email AS customer_email,t.id AS enrollment_id,t.billing_cycle,t.amount_minor,t.currency,t.provider,t.status,t.consented_at,t.trial_starts_at,t.trial_ends_at,t.first_charge_notice_status,t.next_billing_at,t.cancelled_at FROM trial_offer_slots s LEFT JOIN trial_enrollments t ON t.customer_id=s.claimed_by_customer_id LEFT JOIN customers c ON c.id=s.claimed_by_customer_id ORDER BY s.slot_number ASC").all();
    const slots=rows.results||[];
