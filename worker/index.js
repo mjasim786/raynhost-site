@@ -120,9 +120,18 @@ async function handleCashfreeWebhook(req,env){
  const subscriptionId=String(data.subscription_id||data.subscription_details?.subscription_id||"").slice(0,200);
  const authorizationStatus=String(data.authorization_details?.authorization_status||"").toUpperCase().slice(0,40);
  const paymentStatus=String(data.payment_status||"").toUpperCase().slice(0,40);
+ const paymentType=String(data.payment_type||"").toUpperCase().slice(0,40);
+ const merchantPaymentId=String(data.payment_id||"").slice(0,200);
+ const providerPaymentId=String(data.cf_payment_id||data.payment_gateway_details?.gateway_payment_id||merchantPaymentId).slice(0,200);
+ const paymentCurrency=String(data.payment_currency||"").toUpperCase().slice(0,3);
+ const paymentAmount=Number(data.payment_amount);
+ const failureReason=String(data.failure_details?.failure_reason||data.failureDetails?.failureReason||"").replace(/[^A-Za-z0-9 _.,:;()/-]/g,"").slice(0,200)||null;
+ const retryAttempts=Math.max(0,Math.min(100,Number(data.retry_attempts)||0));
+ const scheduleDate=String(data.payment_schedule_date||"").slice(0,64)||null;
+ const eventTime=String(event.event_time||"").slice(0,64)||null;
  const eventKey=await hash(timestamp+"\\n"+raw);
  const now=Math.floor(Date.now()/1000);
- const summary=JSON.stringify({subscription_id:subscriptionId||null,authorization_status:authorizationStatus||null,payment_status:paymentStatus||null});
+ const summary=JSON.stringify({subscription_id:subscriptionId||null,authorization_status:authorizationStatus||null,payment_status:paymentStatus||null,payment_type:paymentType||null,provider_payment_id:providerPaymentId||null,payment_amount:Number.isFinite(paymentAmount)?paymentAmount:null,payment_currency:paymentCurrency||null});
  const inserted=await env.DB.prepare("INSERT OR IGNORE INTO payment_webhook_events(id,provider,provider_event_id,event_type,signature_verified,processing_status,payload_summary,received_at) VALUES(?,'cashfree',?,?,1,'received',?,?)").bind(crypto.randomUUID(),eventKey,eventType||"UNKNOWN",summary,now).run();
  if(Number(inserted.meta?.changes||0)!==1){
   const prior=await env.DB.prepare("SELECT processing_status FROM payment_webhook_events WHERE provider='cashfree' AND provider_event_id=?").bind(eventKey).first();
@@ -156,6 +165,26 @@ async function handleCashfreeWebhook(req,env){
      env.DB.prepare("INSERT INTO audit_events(id,actor_customer_id,actor_type,event_type,target_type,target_id,metadata_json,created_at) VALUES(?,NULL,'system','cashfree.subscription_authorization_failed','trial_enrollment',?,?,?)").bind(crypto.randomUUID(),enrollment.id,JSON.stringify({provider:"cashfree",authorization_status:authorizationStatus,reservation_status:failedStatus}),now)
     ]);
     outcome="processed";
+   }
+  }
+ }else if(["SUBSCRIPTION_PAYMENT_SUCCESS","SUBSCRIPTION_PAYMENT_FAILED","SUBSCRIPTION_PAYMENT_CANCELLED"].includes(eventType)){
+  const expectedStatus=eventType==="SUBSCRIPTION_PAYMENT_SUCCESS"?"SUCCESS":eventType==="SUBSCRIPTION_PAYMENT_FAILED"?"FAILED":"CANCELLED";
+  const amountMinor=Number.isFinite(paymentAmount)&&paymentAmount>0&&paymentCurrency.length===3?Math.round(paymentAmount*currencyScale(paymentCurrency)):0;
+  if(subscriptionId&&providerPaymentId&&paymentType==="CHARGE"&&paymentStatus===expectedStatus&&amountMinor>0){
+   const enrollment=await env.DB.prepare("SELECT id,amount_minor,currency,status,first_charge_at FROM trial_enrollments WHERE provider='cashfree' AND provider_subscription_ref=? AND status IN ('trialing','trial_expired','active')").bind(subscriptionId).first();
+   if(enrollment&&Number(enrollment.amount_minor)===amountMinor&&String(enrollment.currency).toUpperCase()===paymentCurrency){
+    const paymentOutcome=expectedStatus==="SUCCESS"?"success":expectedStatus==="FAILED"?"failed":"cancelled";
+    const saved=await env.DB.prepare("INSERT OR IGNORE INTO trial_subscription_payments(id,enrollment_id,provider,provider_payment_id,merchant_payment_id,event_type,payment_type,status,amount_minor,currency,schedule_date,event_time,retry_attempts,failure_reason,received_at,created_at) VALUES(?,?,'cashfree',?,?,?,?,?,?,?,?,?,?,?,?,?)").bind(crypto.randomUUID(),enrollment.id,providerPaymentId,merchantPaymentId||null,eventType,paymentType,paymentOutcome,amountMinor,paymentCurrency,scheduleDate,eventTime,retryAttempts,failureReason,now,now).run();
+    if(Number(saved.meta?.changes||0)===1){
+     let subscriptionActivated=false;
+     if(paymentOutcome==="success"){
+      const activated=await env.DB.prepare("UPDATE trial_enrollments SET status='active',updated_at=? WHERE id=? AND provider='cashfree' AND status IN ('trialing','trial_expired','active') AND (status='active' OR (first_charge_at IS NOT NULL AND first_charge_at<=?))").bind(now,enrollment.id,now).run();
+      subscriptionActivated=Number(activated.meta?.changes||0)===1&&enrollment.status!=="active";
+     }
+     const auditType=paymentOutcome==="success"?"cashfree.subscription_payment_succeeded":paymentOutcome==="failed"?"cashfree.subscription_payment_failed":"cashfree.subscription_payment_cancelled";
+     await env.DB.prepare("INSERT OR IGNORE INTO audit_events(id,actor_customer_id,actor_type,event_type,target_type,target_id,metadata_json,created_at) VALUES(?,NULL,'system',?,'trial_enrollment',?,?,?)").bind(eventKey,auditType,enrollment.id,JSON.stringify({provider:"cashfree",provider_payment_id:providerPaymentId,payment_type:paymentType,payment_status:paymentStatus,amount_minor:amountMinor,currency:paymentCurrency,retry_attempts:retryAttempts,schedule_date:scheduleDate,failure_reason:failureReason,subscription_activated:subscriptionActivated}),now).run();
+     outcome="processed";
+    }
    }
   }
  }
