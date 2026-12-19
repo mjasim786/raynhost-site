@@ -23,7 +23,7 @@ document.querySelector("#order-plan")?.addEventListener("change",updateOrderPric
 function make(tag,className,text){const node=document.createElement(tag);if(className)node.className=className;if(text!==undefined)node.textContent=text;return node}
 async function loadTrialStatus(){
  const section=document.querySelector("#starter-trial-section"),form=document.querySelector("#trial-form"),status=document.querySelector("#trial-status");if(!section||!form||!status)return;
- const button=form.querySelector("#trial-submit"),defaultButtonLabel="Reserve my launch offer place";
+ const button=form.querySelector("#trial-submit"),defaultButtonLabel="Reserve my launch offer place",guidance=document.querySelector("#trial-guidance");
  const setFormState=(disabled,label)=>{form.querySelectorAll("select,input,button").forEach(x=>x.disabled=disabled);if(button)button.textContent=label};
  try{
   let data=await api("trials/me"),e=data.enrollment;
@@ -40,10 +40,10 @@ async function loadTrialStatus(){
    history.replaceState({},document.title,location.pathname);
   }
   const cancelButton=document.querySelector("#trial-cancel-button");
-  if(!e){if(cancelButton)cancelButton.hidden=true;setFormState(false,defaultButtonLabel);status.textContent="Offer availability is limited to 25 clients. No trial request is currently recorded.";return}
+  if(!e){if(cancelButton)cancelButton.hidden=true;setFormState(false,defaultButtonLabel);if(guidance)guidance.textContent="Reserve a launch place to begin. A reservation lasts 30 minutes while you complete the required payment authorization. No trial starts and no payment is taken at reservation.";status.textContent="Offer availability is limited to 25 clients. No trial request is currently recorded.";return}
   const trialWasCancelled=e.status==="cancelled"&&e.trial_starts_at!==null;
   const locked=["pending_authorization","authorized","trialing","active","trial_expired"].includes(e.status)||trialWasCancelled;
-  const pendingFields=form.querySelectorAll(":scope > label, :scope > select, :scope > button, :scope > p.small:not(#trial-status)");
+  const pendingFields=form.querySelectorAll(":scope > label, :scope > select, :scope > button, :scope > p.small:not(#trial-status):not(#trial-guidance)");
   pendingFields.forEach(node=>node.hidden=e.status==="pending_authorization"||trialWasCancelled);
   if(cancelButton){cancelButton.hidden=!["pending_authorization","trialing"].includes(e.status);cancelButton.textContent=e.status==="trialing"?"Cancel trial and stop subscription":"Cancel reservation";}
   status.classList.toggle("trial-pending-highlight",e.status==="pending_authorization");
@@ -61,6 +61,15 @@ async function loadTrialStatus(){
    setFormState(false,e.status==="expired"||e.status==="cancelled"?"Retry launch offer reservation":defaultButtonLabel);
   }
   const amount=money(e.amount_minor,e.currency);
+  if(guidance){
+   if(e.status==="pending_authorization")guidance.textContent="Your launch place is temporarily reserved for 30 minutes. Complete Cashfree authorization to activate the 14-day trial. No trial starts and no payment is taken until authorization is verified.";
+   else if(e.status==="trialing")guidance.textContent="Cashfree authorization is complete and your 14-day Starter trial is active. No automatic post-trial charge is enabled in this preview workflow.";
+   else if(e.status==="trial_expired")guidance.textContent="Your launch trial has ended. No automatic payment was taken; contact RaynHost if you would like to arrange a paid hosting plan.";
+   else if(trialWasCancelled)guidance.textContent="Your trial and associated subscription cancellation have been recorded. No further RaynHost charges will be initiated.";
+   else if(e.status==="cancelled"||e.status==="expired"||e.status==="payment_failed")guidance.textContent="This reservation did not start a trial and no payment was taken. You may try again if launch places remain.";
+   else if(e.status==="authorized"||e.status==="active")guidance.textContent="Your payment authorization is recorded. Check the status below for the latest hosting or trial details.";
+   else guidance.textContent="Your launch offer is being processed. Check the status below for updates.";
+  }
   if(e.status==="pending_authorization"){
    status.textContent="Your reservation "+String(e.id||"").slice(0,8).toUpperCase()+" is pending and we will update you shortly.";
   }else if(e.status==="trialing"){
